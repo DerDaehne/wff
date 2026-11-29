@@ -63,20 +63,29 @@
 				></span
 			>
 		</div>
-		<div class="rk-tile" style="--rk-i: 1">
-			<span class="rk-stat"
-				><b>{formatDistance(review.distance_meters)}</b><span>Distanz</span></span
-			>
-		</div>
-		<div class="rk-tile" style="--rk-i: 2">
-			<span class="rk-stat"
-				><b>{Math.round(review.elevation_gain_meters)}<small>hm</small></b><span>Höhenmeter</span
-				></span
-			>
-		</div>
+		<!-- A year on the trainer went no km and no metre up (#1956): no tiles of 0. -->
+		{#if review.distance_meters > 0}
+			<div class="rk-tile" style="--rk-i: 1">
+				<span class="rk-stat"
+					><b>{formatDistance(review.distance_meters)}</b><span>Distanz</span></span
+				>
+			</div>
+		{/if}
+		{#if review.elevation_gain_meters > 0}
+			<div class="rk-tile" style="--rk-i: 2">
+				<span class="rk-stat"
+					><b>{Math.round(review.elevation_gain_meters)}<small>hm</small></b><span>Höhenmeter</span
+					></span
+				>
+			</div>
+		{/if}
 		<div class="rk-tile" style="--rk-i: 3">
 			<span class="rk-stat"
-				><b>{formatDuration(review.moving_seconds)}</b><span>auf dem Rad</span></span
+				><b>{formatDuration(review.moving_seconds)}</b><span
+					>auf dem Rad{#if review.indoor_moving_seconds > 0}, davon {formatDuration(
+							review.indoor_moving_seconds
+						)} drinnen{/if}</span
+				></span
 			>
 		</div>
 		{#if review.longest_ride}

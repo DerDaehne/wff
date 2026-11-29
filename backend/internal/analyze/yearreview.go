@@ -21,6 +21,9 @@ type YearReview struct {
 	DistanceMeters      float64 `json:"distance_meters"`
 	ElevationGainMeters float64 `json:"elevation_gain_meters"`
 	MovingSeconds       int     `json:"moving_seconds"`
+	// IndoorMovingSeconds is the part of MovingSeconds on a trainer (#1956):
+	// the year's time says "davon drinnen" instead of hiding the winter.
+	IndoorMovingSeconds int `json:"indoor_moving_seconds"`
 	// HardestRide and LongestRide are nil when no ride in the year has the
 	// underlying figure at all (e.g. TSS needs FTP/LTHR configured).
 	HardestRide *RideHighlight `json:"hardest_ride,omitempty"`
@@ -46,11 +49,12 @@ func YearReviewFor(ctx context.Context, pool *pgxpool.Pool, userID int64, year i
 
 	if err := pool.QueryRow(ctx, `
 		SELECT count(*), coalesce(sum(distance_meters), 0), coalesce(sum(elevation_gain_meters), 0),
-		       coalesce(sum(moving_seconds), 0)
+		       coalesce(sum(moving_seconds), 0), coalesce(sum(moving_seconds) FILTER (WHERE indoor), 0)
 		FROM activities
 		WHERE user_id = $1 AND started_at >= $2 AND started_at < $3`,
 		userID, start, end,
-	).Scan(&review.RideCount, &review.DistanceMeters, &review.ElevationGainMeters, &review.MovingSeconds); err != nil {
+	).Scan(&review.RideCount, &review.DistanceMeters, &review.ElevationGainMeters, &review.MovingSeconds,
+		&review.IndoorMovingSeconds); err != nil {
 		return YearReview{}, err
 	}
 	if review.RideCount == 0 {

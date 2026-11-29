@@ -119,7 +119,7 @@ func (h *Handlers) story(w http.ResponseWriter, r *http.Request) {
 	// ever needs to be season-aware.
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT training_stress_score,
-		       CASE WHEN moving_seconds > 0 AND distance_meters IS NOT NULL
+		       CASE WHEN NOT indoor AND moving_seconds > 0 AND distance_meters > 0
 		            THEN distance_meters / moving_seconds * 3.6 END
 		FROM activities
 		WHERE user_id = $1 AND started_at < $2

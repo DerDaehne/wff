@@ -48,6 +48,7 @@ func (h *Handlers) list(w http.ResponseWriter, r *http.Request) {
 		       coalesce(sum(a.distance_meters), 0) / 1000.0,
 		       count(a.id),
 		       coalesce(sum(a.moving_seconds), 0),
+		       coalesce(sum(a.moving_seconds) FILTER (WHERE NOT a.indoor), 0),
 		       coalesce(sum(a.elevation_gain_meters), 0)
 		FROM bikes b
 		LEFT JOIN activities a ON a.bike_id = b.id
@@ -69,10 +70,12 @@ func (h *Handlers) list(w http.ResponseWriter, r *http.Request) {
 		var retiredAt *time.Time
 		var intervalKm, replacedAtKm, distanceKm, elevationGainMeters float64
 		var rideCount int
-		var movingSeconds int64
+		// Speed only over the time ridden outside (#1956): a bike on the
+		// trainer goes nowhere, so its trainer hours would slow it down.
+		var movingSeconds, outdoorSeconds int64
 		if err := rows.Scan(
 			&id, &name, &retiredAt, &intervalKm, &replacedAtKm, &distanceKm,
-			&rideCount, &movingSeconds, &elevationGainMeters,
+			&rideCount, &movingSeconds, &outdoorSeconds, &elevationGainMeters,
 		); err != nil {
 			http.Error(w, "could not load bikes", http.StatusInternalServerError)
 			return
@@ -88,7 +91,7 @@ func (h *Handlers) list(w http.ResponseWriter, r *http.Request) {
 			RideCount:           rideCount,
 			MovingSeconds:       movingSeconds,
 			ElevationGainMeters: elevationGainMeters,
-			AvgSpeedKmh:         avgSpeedKmh(distanceKm, movingSeconds),
+			AvgSpeedKmh:         avgSpeedKmh(distanceKm, outdoorSeconds),
 		})
 	}
 	if err := rows.Err(); err != nil {

@@ -351,7 +351,6 @@
 						{#each progressMetrics.filter((m) => m.setting !== 'distance') as m (m.setting)}
 							<option value={m.setting}>{m.label}</option>
 						{/each}
-						<option value="load">Belastung</option>
 					</select>
 					<p class="rk-hint">
 						Die Zahl, die bei jeder Fahrt zuerst und am größten steht. Wenn eine Fahrt sie nicht

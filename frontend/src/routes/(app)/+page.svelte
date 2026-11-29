@@ -47,6 +47,14 @@
 	// paragraph and a placeholder.
 	type PillKey = ProgressMetricKey | 'endurance' | 'power';
 	let activePill: PillKey = $state('avg_speed_kmh');
+	// The figure the rider chose in the profile (#616). In a trainer winter
+	// (#1958) km and speed say nothing about the training, so the weeks open on
+	// their time instead, unless time or load was the choice anyway.
+	let preferredPill: PillKey = 'avg_speed_kmh';
+	function openingPill(): PillKey {
+		const outdoorFigure = preferredPill === 'avg_speed_kmh' || preferredPill === 'distance_meters';
+		return progress?.mostly_indoor && outdoorFigure ? 'moving_seconds' : preferredPill;
+	}
 	let activeProgressMetric = $derived(progressMetrics.find((m) => m.key === activePill));
 
 	// The four "auf einen Blick" figures around the pictogram (#657). Lifetime
@@ -124,13 +132,17 @@
 			// Best effort: the weekly history is an extra panel, not a reason to
 			// fail the whole page.
 			getProgress()
-				.then((p) => (progress = p))
+				.then((p) => {
+					progress = p;
+					activePill = openingPill();
+				})
 				.catch(() => {});
 			// The chart opens on the figure the rider chose in their profile
 			// (#616); failing to read it just means the default stands.
 			getSettings()
 				.then((settings) => {
-					activePill = metricKeyFor(settings.primary_metric);
+					preferredPill = metricKeyFor(settings.primary_metric);
+					activePill = openingPill();
 					configuredFtpWatts = settings.ftp_watts;
 				})
 				.catch(() => {});

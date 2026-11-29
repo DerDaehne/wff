@@ -16,6 +16,8 @@ export interface YearReview {
 	distance_meters: number;
 	elevation_gain_meters: number;
 	moving_seconds: number;
+	/** The part of moving_seconds on a trainer (#1956). */
+	indoor_moving_seconds: number;
 	hardest_ride?: RideHighlight | null;
 	longest_ride?: RideHighlight | null;
 }

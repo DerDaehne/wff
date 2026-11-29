@@ -19,7 +19,7 @@ func weeks(n int, km func(i int) float64, speedKmh func(i int) float64) []Week {
 			Rides:          3,
 			DistanceMeters: distance,
 			MovingSeconds:  seconds,
-			AvgSpeedKmh:    speedKmh(i),
+			AvgSpeedKmh:    f64(speedKmh(i)),
 		}
 	}
 	return out
@@ -208,5 +208,77 @@ func TestMondayOfWeek(t *testing.T) {
 	// Already a Monday at midnight: identity.
 	if got := mondayOfWeek(want); !got.Equal(want) {
 		t.Errorf("mondayOfWeek(%v) = %v, want %v (identity)", want, got, want)
+	}
+}
+
+// Minutes on a trainer went no km (#1956): the speed is over the time
+// outside only, and a block without a ride outside has none.
+func TestBlockSpeedOutsideOnly(t *testing.T) {
+	block := []Week{
+		{DistanceMeters: 30_000, MovingSeconds: 3600 + 3600, IndoorMovingSeconds: 3600}, // 30 km/h outside
+	}
+	if got := blockSpeed(block); got < 29.9 || got > 30.1 {
+		t.Errorf("blockSpeed = %.2f, want 30 (the trainer hour left out)", got)
+	}
+	if got := blockSpeed([]Week{{MovingSeconds: 3600, IndoorMovingSeconds: 3600}}); got != 0 {
+		t.Errorf("trainer-only block speed = %.2f, want 0 (no speed)", got)
+	}
+}
+
+// A winter on the trainer (#1956, #1958): more hours than in autumn, almost
+// no km. The weeks are compared by time, nothing says "slower" or "less".
+func TestProgressStatementsTrainerWinter(t *testing.T) {
+	w := weeks(8, func(int) float64 { return 80 }, func(int) float64 { return 25 })
+	for i := 4; i < 8; i++ {
+		// Four hours a week, all indoors, one short ride outside in total.
+		w[i].DistanceMeters, w[i].MovingSeconds, w[i].IndoorMovingSeconds, w[i].AvgSpeedKmh = 0, 4*3600, 4*3600, nil
+	}
+	w[7].DistanceMeters, w[7].MovingSeconds = 15_000, 4*3600+1800 // 30 min outside at 30 km/h
+	text := statementText(progressStatements(w))
+	for _, want := range []string{"vor allem drinnen", "mehr als vor zwei Monaten"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("winter statements should say %q, got %q", want, text)
+		}
+	}
+	for _, not := range []string{"weniger unterwegs", "unter dem von"} {
+		if strings.Contains(text, not) {
+			t.Errorf("winter statements say %q although more was trained: %q", not, text)
+		}
+	}
+}
+
+// Fewer km are only "weniger unterwegs" if the time went down too (#1956).
+func TestProgressStatementsFewerKmSameTime(t *testing.T) {
+	w := weeks(8, func(i int) float64 {
+		if i >= 4 {
+			return 50
+		}
+		return 80
+	}, func(int) float64 { return 25 })
+	for i := 4; i < 8; i++ {
+		// Same total time as before: the missing km went to a trainer hour,
+		// a minority of the week, so it is no trainer winter yet.
+		w[i].MovingSeconds += int((80.0 - 50.0) / 25 * 3600)
+		w[i].IndoorMovingSeconds = int((80.0 - 50.0) / 25 * 3600)
+	}
+	if text := statementText(progressStatements(w)); strings.Contains(text, "weniger unterwegs") {
+		t.Errorf("km went to the trainer, not lost: %q", text)
+	}
+}
+
+func TestMostlyIndoor(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	monday := mondayOfWeek(now)
+	recent := []Week{
+		{Start: monday.AddDate(0, 0, -7*5), MovingSeconds: 10 * 3600}, // outside the window
+		{Start: monday.AddDate(0, 0, -7), MovingSeconds: 3600, IndoorMovingSeconds: 3600},
+		{Start: monday, MovingSeconds: 3 * 3600, IndoorMovingSeconds: 2 * 3600},
+	}
+	if !mostlyIndoor(recent, now) {
+		t.Errorf("3 of 4 recent hours on the trainer should count as mostly indoor")
+	}
+	recent[2].IndoorMovingSeconds = 0
+	if mostlyIndoor(recent, now) {
+		t.Errorf("1 of 4 recent hours on the trainer is not mostly indoor")
 	}
 }

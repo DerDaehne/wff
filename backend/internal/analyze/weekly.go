@@ -13,16 +13,27 @@ import (
 // tailwind evening beats a good week of training on average speed. Over a
 // week the conditions average out enough for a direction to show.
 type Week struct {
-	Start               time.Time `json:"start"`
-	Rides               int       `json:"rides"`
-	DistanceMeters      float64   `json:"distance_meters"`
-	MovingSeconds       int       `json:"moving_seconds"`
-	ElevationGainMeters float64   `json:"elevation_gain_meters"`
-	// AvgSpeedKmh is distance over moving time for the whole week, not the
-	// mean of the rides' averages — a 10 km spin would otherwise weigh as much
-	// as a 100 km tour.
-	AvgSpeedKmh float64 `json:"avg_speed_kmh"`
+	Start          time.Time `json:"start"`
+	Rides          int       `json:"rides"`
+	DistanceMeters float64   `json:"distance_meters"`
+	MovingSeconds  int       `json:"moving_seconds"`
+	// IndoorMovingSeconds is the part of MovingSeconds ridden on a trainer
+	// (#1956): training time, but no km and no speed.
+	IndoorMovingSeconds int     `json:"indoor_moving_seconds"`
+	ElevationGainMeters float64 `json:"elevation_gain_meters"`
+	// TSS is the week's training load (#1958), the figure a trainer week is
+	// measured by besides its time.
+	TSS float64 `json:"tss"`
+	// AvgSpeedKmh is distance over the time ridden outside for the whole week,
+	// not the mean of the rides' averages — a 10 km spin would otherwise weigh
+	// as much as a 100 km tour. Nil for a week without a ride outside: a
+	// trainer week has no speed, and 0 would read as standing still (#1956).
+	AvgSpeedKmh *float64 `json:"avg_speed_kmh"`
 }
+
+// outdoorSeconds is the week's time ridden outside, the only time speed is
+// measured over.
+func (w Week) outdoorSeconds() int { return w.MovingSeconds - w.IndoorMovingSeconds }
 
 // Progress is the weekly history plus what it means, in the same shape the
 // rest of the app uses (#618).
@@ -39,6 +50,9 @@ type Progress struct {
 	// LifetimeDistanceMeters is every ride ever uploaded, not bounded by
 	// progressWeeks — the dashboard's "auf einen Blick" figure (#655).
 	LifetimeDistanceMeters float64 `json:"lifetime_distance_meters"`
+	// MostlyIndoor: most of the last four weeks' riding time was on a trainer
+	// (#1958). The weekly view then opens on time rather than speed.
+	MostlyIndoor bool `json:"mostly_indoor"`
 	// CurrentStreakWeeks counts consecutive calendar weeks with at least one
 	// ride, back from the most recent week that has one. A week with no ride
 	// yet (including the current, still-open one) simply isn't in Weeks —
@@ -67,7 +81,9 @@ func WeeklyProgress(ctx context.Context, pool *pgxpool.Pool, userID int64) (Prog
 		       count(*),
 		       coalesce(sum(distance_meters), 0),
 		       coalesce(sum(moving_seconds), 0),
-		       coalesce(sum(elevation_gain_meters), 0)
+		       coalesce(sum(moving_seconds) FILTER (WHERE indoor), 0),
+		       coalesce(sum(elevation_gain_meters), 0),
+		       coalesce(sum(training_stress_score), 0)
 		FROM activities
 		WHERE user_id = $1 AND started_at > now() - make_interval(weeks => $2)
 		GROUP BY week_start
@@ -82,11 +98,13 @@ func WeeklyProgress(ctx context.Context, pool *pgxpool.Pool, userID int64) (Prog
 	var progress Progress
 	for rows.Next() {
 		var w Week
-		if err := rows.Scan(&w.Start, &w.Rides, &w.DistanceMeters, &w.MovingSeconds, &w.ElevationGainMeters); err != nil {
+		if err := rows.Scan(&w.Start, &w.Rides, &w.DistanceMeters, &w.MovingSeconds,
+			&w.IndoorMovingSeconds, &w.ElevationGainMeters, &w.TSS); err != nil {
 			return Progress{}, err
 		}
-		if w.MovingSeconds > 0 {
-			w.AvgSpeedKmh = w.DistanceMeters / float64(w.MovingSeconds) * 3.6
+		if s := w.outdoorSeconds(); s > 0 {
+			speed := w.DistanceMeters / float64(s) * 3.6
+			w.AvgSpeedKmh = &speed
 		}
 		progress.Weeks = append(progress.Weeks, w)
 	}
@@ -94,6 +112,7 @@ func WeeklyProgress(ctx context.Context, pool *pgxpool.Pool, userID int64) (Prog
 		return Progress{}, err
 	}
 	progress.CurrentStreakWeeks = currentStreakWeeks(progress.Weeks, time.Now())
+	progress.MostlyIndoor = mostlyIndoor(progress.Weeks, time.Now())
 
 	if err := pool.QueryRow(ctx,
 		`SELECT coalesce(sum(distance_meters), 0) FROM activities WHERE user_id = $1`,
@@ -193,8 +212,36 @@ func progressStatements(weeks []Week) []Statement {
 
 	var out []Statement
 
-	// Speed first: it is the number riders actually feel, and the reason this
-	// view exists at all.
+	// Weeks mostly on the trainer (#1958): the training is in the time, not
+	// in km, so the time is what gets compared, and the km say nothing about
+	// how much was trained.
+	recentHours, earlierHours := blockHours(recent), blockHours(earlier)
+	winter := blockIndoorHours(recent)*2 > recentHours
+	if winter && earlierHours > 0 {
+		lead := "Du trainierst gerade vor allem drinnen"
+		switch ratio := recentHours / earlierHours; {
+		case ratio >= 1.15:
+			lead += " — und mehr als vor zwei Monaten. Genau so bleibt die Form über den Winter."
+		case ratio <= 0.85:
+			lead += ", insgesamt etwas weniger als vor zwei Monaten. Auch kürzere Einheiten auf " +
+				"dem Trainer halten die Form, wenn sie regelmäßig sind."
+		default:
+			lead += ", etwa so viel wie vor zwei Monaten."
+		}
+		out = append(out, Statement{
+			Text: lead + " Drinnen zählen Zeit und Puls, nicht Kilometer.",
+			Metric: fmt.Sprintf("%s h in 4 Wochen · davor %s h, davon drinnen %s h",
+				decimal(recentHours, 1), decimal(earlierHours, 1), decimal(blockIndoorHours(recent), 1)),
+			Metrics: []Stat{
+				{Value: decimal(recentHours, 1), Unit: "h", Label: "Letzte 4 Wochen"},
+				{Value: decimal(earlierHours, 1), Unit: "h", Label: "Davor"},
+			},
+			Kind: "trend",
+		})
+	}
+
+	// Speed (first, outside a trainer winter): it is the number riders actually
+	// feel, and the reason this view exists at all. Outside only, see blockSpeed.
 	recentSpeed, earlierSpeed := blockSpeed(recent), blockSpeed(earlier)
 	if recentSpeed > 0 && earlierSpeed > 0 {
 		delta := recentSpeed - earlierSpeed
@@ -227,7 +274,7 @@ func progressStatements(weeks []Week) []Statement {
 	}
 
 	recentKm, earlierKm := blockDistanceKm(recent), blockDistanceKm(earlier)
-	if earlierKm > 0 {
+	if earlierKm > 0 && !winter {
 		switch ratio := recentKm / earlierKm; {
 		case ratio >= 1.15:
 			out = append(out, Statement{
@@ -240,7 +287,9 @@ func progressStatements(weeks []Week) []Statement {
 				},
 				Kind: "trend",
 			})
-		case ratio <= 0.85:
+		// Fewer km are less riding only if the time went down too: km lost to
+		// the trainer are not training lost (#1956).
+		case ratio <= 0.85 && earlierHours > 0 && recentHours/earlierHours <= 0.85:
 			out = append(out, Statement{
 				Text: "Du bist zuletzt weniger unterwegs gewesen als davor. Kein Drama — aber wenn du " +
 					"aufbauen willst, ist regelmäßiges Fahren der wirksamste Hebel.",
@@ -264,17 +313,50 @@ func progressStatements(weeks []Week) []Statement {
 	return out
 }
 
+// blockSpeed is distance over the time ridden outside: minutes on a trainer
+// went no km, and counting them would slow every winter down (#1956). Zero
+// when the block has no ride outside.
 func blockSpeed(weeks []Week) float64 {
 	var meters float64
 	var seconds int
 	for _, w := range weeks {
 		meters += w.DistanceMeters
-		seconds += w.MovingSeconds
+		seconds += w.outdoorSeconds()
 	}
 	if seconds == 0 {
 		return 0
 	}
 	return meters / float64(seconds) * 3.6
+}
+
+func blockHours(weeks []Week) float64 {
+	var seconds int
+	for _, w := range weeks {
+		seconds += w.MovingSeconds
+	}
+	return float64(seconds) / 3600
+}
+
+func blockIndoorHours(weeks []Week) float64 {
+	var seconds int
+	for _, w := range weeks {
+		seconds += w.IndoorMovingSeconds
+	}
+	return float64(seconds) / 3600
+}
+
+// mostlyIndoor: more than half of the riding time in the last four calendar
+// weeks (this one included) was on a trainer.
+func mostlyIndoor(weeks []Week, now time.Time) bool {
+	from := mondayOfWeek(now).AddDate(0, 0, -7*(trendBlockWeeks-1))
+	var all, indoor int
+	for _, w := range weeks {
+		if !w.Start.Before(from) {
+			all += w.MovingSeconds
+			indoor += w.IndoorMovingSeconds
+		}
+	}
+	return all > 0 && indoor*2 > all
 }
 
 func blockDistanceKm(weeks []Week) float64 {

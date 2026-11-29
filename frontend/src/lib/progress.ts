@@ -10,8 +10,14 @@ export interface Week {
 	rides: number;
 	distance_meters: number;
 	moving_seconds: number;
+	/** The part of moving_seconds on a trainer (#1956): time, but no km. */
+	indoor_moving_seconds: number;
 	elevation_gain_meters: number;
-	avg_speed_kmh: number;
+	/** The week's training load (#1958). */
+	tss: number;
+	/** Over the time ridden outside; null for a week without a ride outside, so
+	 *  the chart leaves a gap instead of showing 0 km/h (#1956). */
+	avg_speed_kmh: number | null;
 }
 
 /** One week's efficiency: how much speed (or power) came out per 100
@@ -42,6 +48,9 @@ export interface Progress {
 	/** Consecutive calendar weeks with at least one ride, counted back from
 	 *  the most recent one (#655). */
 	current_streak_weeks: number;
+	/** Most of the last four weeks were on a trainer (#1958): the weekly view
+	 *  opens on time instead of speed. */
+	mostly_indoor: boolean;
 }
 
 export async function getProgress(): Promise<Progress> {
@@ -67,7 +76,8 @@ export async function getProgress(): Promise<Progress> {
 			statements: data.endurance?.statements ?? []
 		},
 		lifetime_distance_meters: data.lifetime_distance_meters ?? 0,
-		current_streak_weeks: data.current_streak_weeks ?? 0
+		current_streak_weeks: data.current_streak_weeks ?? 0,
+		mostly_indoor: data.mostly_indoor ?? false
 	};
 }
 
@@ -94,6 +104,12 @@ export const progressMetrics = [
 		format: (v: number) => `${formatDecimal(v / 3600, 1)} h`
 	},
 	{
+		key: 'tss' as const,
+		setting: 'load',
+		label: 'Belastung',
+		format: (v: number) => `${Math.round(v)}`
+	},
+	{
 		key: 'elevation_gain_meters' as const,
 		setting: 'elevation',
 		label: 'Höhenmeter',
@@ -104,8 +120,8 @@ export const progressMetrics = [
 export type ProgressMetricKey = (typeof progressMetrics)[number]['key'];
 
 /** Maps a stored preference back to the weekly chart's field, so the chart
- *  opens on the figure the rider cares about. "load" has no weekly series, so
- *  it falls back to speed rather than showing nothing. */
+ *  opens on the figure the rider cares about; an unknown one falls back to
+ *  speed. */
 export function metricKeyFor(setting: string | null): ProgressMetricKey {
 	return progressMetrics.find((m) => m.setting === setting)?.key ?? 'avg_speed_kmh';
 }
