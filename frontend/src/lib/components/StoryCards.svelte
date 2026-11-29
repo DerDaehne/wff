@@ -17,6 +17,7 @@
 		zones: 'Wie du die Zeit verteilt hast',
 		calories: 'Was es an Energie gekostet hat',
 		milestone: 'Persönlicher Rekord',
+		estimate: 'Was noch geschätzt ist',
 		hint_profile: 'Dafür fehlt noch etwas',
 		hint_history: 'Dafür fehlt noch etwas'
 	};
@@ -212,7 +213,7 @@
 				{/if}
 			</div>
 		{/each}
-		{#if group.kind === 'hint_profile'}
+		{#if group.kind === 'hint_profile' || group.kind === 'estimate'}
 			<a class="detail-action" href={resolve('/(app)/profile')}> Werte im Profil eintragen </a>
 		{/if}
 	</Sheet>

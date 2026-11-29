@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/muktihari/fit/profile/typedef"
+
 	"github.com/DerDaehne/wff/internal/db"
 	"github.com/DerDaehne/wff/internal/fitparse"
 	"github.com/DerDaehne/wff/internal/fitparse/fitfixture"
@@ -182,3 +184,63 @@ func TestExternalUIDFallback(t *testing.T) {
 		t.Fatalf("ExternalUID collided for different content: %q", uidA)
 	}
 }
+
+// A ride on a trainer (#1954) is stored as indoor, with its sub-sport and
+// without a distance, even when the device wrote a distance of 0.
+func TestStoreIndoor(t *testing.T) {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
+	}
+
+	ctx := context.Background()
+	pool, err := db.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer pool.Close()
+
+	stamp := time.Now().UnixNano()
+	var userID int64
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
+		fmt.Sprintf("indoor-test-%d", stamp), "Indoor Test",
+	).Scan(&userID); err != nil {
+		t.Fatalf("insert test user: %v", err)
+	}
+
+	created := time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC)
+	for i, c := range []struct {
+		raw          []byte
+		wantSubSport *string
+	}{
+		{fitfixture.HeartRateOnlyActivity(uint32(stamp%1e6), created, 60, typedef.SubSportIndoorCycling, false), strPtr("indoor_cycling")},
+		{fitfixture.HeartRateOnlyActivity(uint32(stamp%1e6)+1, created.Add(time.Hour), 60, typedef.SubSportInvalid, true), nil},
+	} {
+		act, err := fitparse.Parse(c.raw)
+		if err != nil {
+			t.Fatalf("case %d: Parse: %v", i, err)
+		}
+		id, err := ingest.Store(ctx, pool, userID, act, ingest.ExternalUID(act.FileID, c.raw))
+		if err != nil {
+			t.Fatalf("case %d: Store: %v", i, err)
+		}
+		var (
+			indoor   bool
+			subSport *string
+			distance *float64
+		)
+		if err := pool.QueryRow(ctx, `SELECT indoor, sub_sport, distance_meters FROM activities WHERE id = $1`, id).
+			Scan(&indoor, &subSport, &distance); err != nil {
+			t.Fatalf("case %d: read back: %v", i, err)
+		}
+		if !indoor || distance != nil {
+			t.Errorf("case %d: indoor = %v, distance = %v; want true, NULL", i, indoor, distance)
+		}
+		if (subSport == nil) != (c.wantSubSport == nil) || (subSport != nil && *subSport != *c.wantSubSport) {
+			t.Errorf("case %d: sub_sport = %v, want %v", i, subSport, c.wantSubSport)
+		}
+	}
+}
+
+func strPtr(s string) *string { return &s }

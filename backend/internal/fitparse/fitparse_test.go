@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/muktihari/fit/profile/typedef"
+
 	"github.com/DerDaehne/wff/internal/fitparse"
 	"github.com/DerDaehne/wff/internal/fitparse/fitfixture"
 )
@@ -276,5 +278,43 @@ func TestParseGarbageNeverPanics(t *testing.T) {
 	_, err := fitparse.Parse(garbage)
 	if err == nil {
 		t.Fatalf("Parse(garbage) = nil error, want an error")
+	}
+}
+
+// A ride on a trainer (#1954): the device's sub-sport says so, or nothing in
+// the file measured a position or a distance. A 0 distance without either
+// is "none", never a ride that went nowhere.
+func TestParseIndoor(t *testing.T) {
+	created := time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name         string
+		data         []byte
+		wantIndoor   bool
+		wantSubSport string
+	}{
+		{"trainer with sub-sport", fitfixture.HeartRateOnlyActivity(1, created, 60, typedef.SubSportIndoorCycling, false), true, "indoor_cycling"},
+		{"trainer without sub-sport, distance 0", fitfixture.HeartRateOnlyActivity(2, created, 60, typedef.SubSportInvalid, true), true, ""},
+		{"virtual ride", fitfixture.HeartRateOnlyActivity(3, created, 60, typedef.SubSportVirtualActivity, false), true, "virtual_activity"},
+		{"outdoor ride with GPS", fitfixture.ValidActivity(4, created, 30), false, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			act, err := fitparse.Parse(c.data)
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			if act.Indoor != c.wantIndoor {
+				t.Errorf("Indoor = %v, want %v", act.Indoor, c.wantIndoor)
+			}
+			if act.SubSport != c.wantSubSport {
+				t.Errorf("SubSport = %q, want %q", act.SubSport, c.wantSubSport)
+			}
+			if c.wantIndoor && act.DistanceMeters != nil {
+				t.Errorf("DistanceMeters = %v, want nil on a trainer", *act.DistanceMeters)
+			}
+			if c.wantIndoor && (act.MovingSeconds != 60 || act.AvgHeartRate == nil) {
+				t.Errorf("trainer ride lost its time or heart rate: moving %d, avg HR %v", act.MovingSeconds, act.AvgHeartRate)
+			}
+		})
 	}
 }

@@ -38,6 +38,9 @@ type Story struct {
 	// the effort was actually spread (#621). Absent on the dashboard story and
 	// on rides without a threshold heart rate.
 	Zones *ZoneDistribution `json:"zones,omitempty"`
+	// Indoor is a ride on a trainer (#1954): no route, no speed, so the page
+	// shows no map and leads with time, heart rate and load.
+	Indoor bool `json:"indoor,omitempty"`
 }
 
 // Stat is one headline figure: "42,3" + "km" + "Distanz".
@@ -80,12 +83,17 @@ type Statement struct {
 // optional data (no GPS, no power meter, not enriched yet) — a nil field must
 // never turn into a made-up statement.
 type RideFacts struct {
-	DistanceMeters      *float64
+	DistanceMeters *float64
+	// Indoor is a ride on a trainer (#1954), see fitparse.Activity.Indoor.
+	Indoor              bool
 	ElapsedSeconds      int
 	MovingSeconds       int
 	ElevationGainMeters *float64
 	IntensityFactor     *float64
 	TSS                 *float64
+	// LoadAssumed: TSS and IF came from the heart rate on an assumed threshold
+	// (#1955), not one the rider entered.
+	LoadAssumed bool
 	// FromPower distinguishes the power path from the heart-rate estimate
 	// (#563 vs. #564) — an HR-derived number is honest about being an
 	// estimate rather than silently presented as measured intensity.
@@ -208,6 +216,7 @@ func RideStory(f RideFacts) Story {
 		Stats:       headlineStats(f),
 		DetailStats: detailStats(f),
 		Gauge:       intensityGauge(f),
+		Indoor:      f.Indoor,
 	}
 	var hints []Statement
 
@@ -248,6 +257,9 @@ func RideStory(f RideFacts) Story {
 	add(comparisonStatement(f))
 	for _, s := range milestoneStatements(f) {
 		add(s, true)
+	}
+	if f.LoadAssumed && f.TSS != nil {
+		hints = append(hints, AssumedThresholdStatement("dieser Fahrt"))
 	}
 
 	story.Statements = append(story.Statements, hints...)
@@ -312,6 +324,11 @@ func sessionKind(f RideFacts) string {
 }
 
 func rideTitle(f RideFacts) string {
+	// A ride on a trainer (#1957) went nowhere: without an intensity to name
+	// it by, it is a trainer session, not an outing.
+	if f.IntensityFactor == nil && f.Indoor {
+		return "Trainer-Einheit"
+	}
 	kind := sessionKind(f)
 	// Without an intensity factor the generic "Ausfahrt" is all the metrics
 	// allow — but the profile still says something worth putting in the title.
@@ -428,6 +445,9 @@ func detailStatsMap(f RideFacts) map[string]Stat {
 		available[MetricLoad] = Stat{
 			Value: fmt.Sprintf("%d", int(*f.TSS+0.5)), Label: "Belastung",
 		}
+		if f.LoadAssumed {
+			available[MetricLoad] = Stat{Value: available[MetricLoad].Value, Label: "Belastung (geschätzt)"}
+		}
 	}
 	if f.AvgHeartRate != nil && *f.AvgHeartRate > 0 {
 		available[MetricHeartRate] = Stat{
@@ -457,7 +477,7 @@ func detailStatsMap(f RideFacts) map[string]Stat {
 func detailStats(f RideFacts) []Stat {
 	available := detailStatsMap(f)
 	order := []string{
-		MetricDistance, MetricSpeed, MetricHeartRate, MetricLoad,
+		MetricDistance, MetricDuration, MetricSpeed, MetricHeartRate, MetricLoad,
 		MetricElevation, MetricDrift, MetricIntensity, MetricHeadwind,
 	}
 	stats := make([]Stat, 0, len(order))
@@ -853,4 +873,17 @@ func durationParts(seconds int) (value, unit string) {
 		return fmt.Sprintf("%d:%02d", h, m), "h"
 	}
 	return fmt.Sprintf("%d", m), "min"
+}
+
+// AssumedThresholdStatement says that a load rests on the stand-in threshold
+// (#1955): what it was taken from, and how to make it exact. Neutral, not a
+// warning: the number is still the best one there is.
+func AssumedThresholdStatement(whose string) Statement {
+	return Statement{
+		Text: "Die Belastung " + whose + " ist aus deinem Puls geschätzt, mit einer angenommenen " +
+			"Schwellen-Herzfrequenz: 92 % deines höchsten gemessenen Pulses. Trag deine eigene " +
+			"Schwelle im Profil ein, dann werden Belastung, Fitness und Zonen genauer.",
+		Metric: "Schwelle angenommen, nicht eingetragen",
+		Kind:   "estimate",
+	}
 }

@@ -2,7 +2,13 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { getTrainingLoad, type DayLoad, type Insight } from '$lib/trainingload';
-	import { listActivities, formatDecimal, type ActivitySummary, type RideStory } from '$lib/rides';
+	import {
+		listActivities,
+		formatDecimal,
+		formatDuration,
+		type ActivitySummary,
+		type RideStory
+	} from '$lib/rides';
 	import { ApiError } from '$lib/api';
 	import {
 		getProgress,
@@ -354,6 +360,10 @@
 							<span class="rk-stat">
 								{#if lastRide.distance_meters != null}
 									<b>{formatDecimal(lastRide.distance_meters / 1000, 1)}<small>km</small></b>
+								{:else}
+									<!-- A ride on a trainer (#1957) went no km: its time instead. -->
+									{@const [value, unit] = formatDuration(lastRide.moving_seconds).split(' ')}
+									<b>{value}<small>{unit}</small></b>
 								{/if}
 								<span>{formatRideDay(lastRide)}</span>
 							</span>

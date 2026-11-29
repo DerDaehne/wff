@@ -25,10 +25,10 @@ func Activity(ctx context.Context, pool *pgxpool.Pool, activityID int64) error {
 		return err
 	}
 
-	var ftpWatts, lthrBpm *int
+	var ftpWatts, lthrBpm, birthYear *int
 	if err := pool.QueryRow(ctx,
-		`SELECT ftp_watts, lthr_bpm FROM users WHERE id = $1`, userID,
-	).Scan(&ftpWatts, &lthrBpm); err != nil {
+		`SELECT ftp_watts, lthr_bpm, birth_year FROM users WHERE id = $1`, userID,
+	).Scan(&ftpWatts, &lthrBpm, &birthYear); err != nil {
 		return err
 	}
 
@@ -63,8 +63,25 @@ func Activity(ctx context.Context, pool *pgxpool.Pool, activityID int64) error {
 		return err
 	}
 
-	if lthrBpm == nil {
-		return nil
+	// The same threshold the zones use (#1955): the rider's own, else the
+	// stand-in from the hardest plausible pulse, so a ride on a trainer counts
+	// towards fitness before anyone entered a threshold. Assumed marks it, and
+	// the pages say "geschätzt".
+	// ponytail: an assumed load follows a new hardest pulse only at the next
+	// start (RecomputeHeartRateLoad) or profile save; recompute the rider's
+	// assumed rides on upload if that gap ever shows.
+	observedMax, err := ObservedMax(ctx, pool, userID)
+	if err != nil {
+		return err
+	}
+	lthr, assumed := EffectiveLTHR(lthrBpm, observedMax, birthYear)
+	if lthr == nil {
+		// No threshold any more to assume one from: an earlier assumed load
+		// would be a number nothing stands behind.
+		_, err := pool.Exec(ctx, `
+			UPDATE activities SET intensity_factor = NULL, training_stress_score = NULL, tss_assumed = false
+			WHERE id = $1 AND tss_assumed`, activityID)
+		return err
 	}
 	trace, err := loadHeartRateTrace(ctx, pool, activityID)
 	if err != nil {
@@ -74,16 +91,17 @@ func Activity(ctx context.Context, pool *pgxpool.Pool, activityID int64) error {
 		return nil
 	}
 
-	hrMetrics := ComputeHRMetrics(trace, *lthrBpm)
+	hrMetrics := ComputeHRMetrics(trace, *lthr)
 	if hrMetrics == nil {
 		return nil
 	}
 	_, err = pool.Exec(ctx, `
 		UPDATE activities SET
 			intensity_factor = $2,
-			training_stress_score = $3
+			training_stress_score = $3,
+			tss_assumed = $4
 		WHERE id = $1`,
-		activityID, hrMetrics.IntensityFactor, hrMetrics.TSS,
+		activityID, hrMetrics.IntensityFactor, hrMetrics.TSS, assumed,
 	)
 	return err
 }

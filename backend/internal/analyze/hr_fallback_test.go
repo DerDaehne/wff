@@ -103,7 +103,8 @@ func TestActivityHRFallbackNoOpWithoutLTHR(t *testing.T) {
 
 	stamp := time.Now().UnixNano()
 	var userID int64
-	// No lthr_bpm configured.
+	// No lthr_bpm configured, and no ride with a maximum pulse to assume one
+	// from (#1955): nothing to compute a load on.
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
 		fmt.Sprintf("hr-nolthr-%d", stamp), "No LTHR Test",
@@ -202,4 +203,73 @@ func TestRecomputeHeartRateLoadDropsStopsAndFixesOldRows(t *testing.T) {
 	if tss == nil || !almostEqual(*tss, wantTSS, 1e-6) {
 		t.Errorf("training_stress_score = %v, want ~%v (the stop must not count)", tss, wantTSS)
 	}
+}
+
+// Without an entered threshold the load uses the zones' stand-in (#1955):
+// 92 % of the hardest plausible pulse, marked as assumed. Entering a threshold
+// replaces it and the mark goes.
+func TestActivityHRAssumedThreshold(t *testing.T) {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
+	}
+	ctx := context.Background()
+	pool, err := db.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer pool.Close()
+
+	stamp := time.Now().UnixNano()
+	var userID int64
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO users (username, display_name, birth_year) VALUES ($1, $2, $3) RETURNING id`,
+		fmt.Sprintf("hr-assumed-%d", stamp), "Assumed LTHR Test", time.Now().Year()-46,
+	).Scan(&userID); err != nil {
+		t.Fatalf("insert test user: %v", err)
+	}
+	// A trainer ride: pulse only, its hardest moment 180 bpm (plausible at 46).
+	var activityID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO activities (user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds,
+		                        avg_heart_rate, max_heart_rate, indoor)
+		VALUES ($1, $2, 'cycling', now(), 3600, 3600, 150, 180, true) RETURNING id`,
+		userID, fmt.Sprintf("hr-assumed-act-%d", stamp),
+	).Scan(&activityID); err != nil {
+		t.Fatalf("insert activity: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO samples (activity_id, time, heart_rate)
+		SELECT $1, now() + make_interval(secs => g), 150 FROM generate_series(0, 3600) g`,
+		activityID,
+	); err != nil {
+		t.Fatalf("insert HR samples: %v", err)
+	}
+
+	check := func(label string, wantLTHR float64, wantAssumed bool) {
+		t.Helper()
+		if err := analyze.Activity(ctx, pool, activityID); err != nil {
+			t.Fatalf("%s: analyze.Activity: %v", label, err)
+		}
+		var ifactor, tss *float64
+		var assumed bool
+		if err := pool.QueryRow(ctx,
+			`SELECT intensity_factor, training_stress_score, tss_assumed FROM activities WHERE id = $1`, activityID,
+		).Scan(&ifactor, &tss, &assumed); err != nil {
+			t.Fatalf("%s: query: %v", label, err)
+		}
+		wantIF := 150 / wantLTHR
+		if ifactor == nil || !almostEqual(*ifactor, wantIF, 1e-6) || tss == nil || !almostEqual(*tss, wantIF*wantIF*100, 1e-6) {
+			t.Errorf("%s: IF %v, TSS %v; want IF ~%v, TSS ~%v", label, ifactor, tss, wantIF, wantIF*wantIF*100)
+		}
+		if assumed != wantAssumed {
+			t.Errorf("%s: tss_assumed = %v, want %v", label, assumed, wantAssumed)
+		}
+	}
+	check("assumed", 166, true) // round(180 × 0.92)
+
+	if _, err := pool.Exec(ctx, `UPDATE users SET lthr_bpm = 165 WHERE id = $1`, userID); err != nil {
+		t.Fatalf("set lthr: %v", err)
+	}
+	check("entered", 165, false)
 }

@@ -105,9 +105,9 @@ func storeOnce(ctx context.Context, pool *pgxpool.Pool, userID int64, act *fitpa
 			avg_left_right_balance_percent, avg_left_right_balance_right_leg,
 			avg_left_torque_effectiveness_percent, avg_right_torque_effectiveness_percent,
 			avg_left_pedal_smoothness_percent, avg_right_pedal_smoothness_percent,
-			avg_combined_pedal_smoothness_percent
+			avg_combined_pedal_smoothness_percent, indoor, sub_sport
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,
-			$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33)
+			$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,NULLIF($35, ''))
 		RETURNING id`,
 		userID, externalUID, act.Sport, act.StartedAt, act.ElapsedSeconds, act.MovingSeconds,
 		act.DistanceMeters, act.ElevationGainMeters, act.AvgPowerWatts, act.MaxPowerWatts,
@@ -119,7 +119,7 @@ func storeOnce(ctx context.Context, pool *pgxpool.Pool, userID int64, act *fitpa
 		act.AvgLeftRightBalancePercent, act.AvgLeftRightBalanceRightLeg,
 		act.AvgLeftTorqueEffectivenessPercent, act.AvgRightTorqueEffectivenessPercent,
 		act.AvgLeftPedalSmoothnessPercent, act.AvgRightPedalSmoothnessPercent,
-		act.AvgCombinedPedalSmoothnessPercent,
+		act.AvgCombinedPedalSmoothnessPercent, act.Indoor, act.SubSport,
 	).Scan(&activityID)
 	if err != nil {
 		var pgErr *pgconn.PgError

@@ -106,7 +106,7 @@ func TestDetailStatsFixedOrderWithEverythingAvailable(t *testing.T) {
 	f.IntensityFactor = f64(0.74)
 	f.Course = &CourseStats{DistanceMeters: 42300, HeadwindShare: 0.41}
 	got := statLabels(detailStats(f))
-	want := []string{"Distanz", "⌀ Tempo", "⌀ Puls", "Belastung", "Anstieg", "Intensität (IF)", "Gegenwind"}
+	want := []string{"Distanz", "Dauer", "⌀ Tempo", "⌀ Puls", "Belastung", "Anstieg", "Intensität (IF)", "Gegenwind"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("detailStats order %v, want %v", got, want)
 	}
@@ -119,5 +119,30 @@ func TestDetailStatsOmitsWhatIsUnavailable(t *testing.T) {
 		if s.Label == "⌀ Puls" || s.Label == "Intensität (IF)" || s.Label == "Gegenwind" || s.Label == "Abfall 2. Hälfte" {
 			t.Errorf("detailStats included %q with no source data for it", s.Label)
 		}
+	}
+}
+
+// A ride on a trainer (#1957): no distance and no speed, so its tiles lead
+// with the time, and without an intensity its title says what it was.
+func TestDetailStatsTrainerRide(t *testing.T) {
+	f := RideFacts{Indoor: true, ElapsedSeconds: 3600, MovingSeconds: 3600, AvgHeartRate: f64(138)}
+	if got := strings.Join(statLabels(detailStats(f)), ","); got != "Dauer,⌀ Puls" {
+		t.Errorf("trainer ride tiles %q, want Dauer,⌀ Puls", got)
+	}
+	if got := rideTitle(f); got != "Trainer-Einheit" {
+		t.Errorf("trainer ride title %q, want Trainer-Einheit", got)
+	}
+	f.TSS, f.IntensityFactor, f.LoadAssumed = f64(55), f64(0.74), true
+	got := detailStats(f)
+	if labels := strings.Join(statLabels(got), ","); labels != "Dauer,⌀ Puls,Belastung (geschätzt),Intensität (IF)" {
+		t.Errorf("trainer ride with assumed load %q", labels)
+	}
+	story := RideStory(f)
+	var estimate bool
+	for _, s := range story.Statements {
+		estimate = estimate || s.Kind == "estimate"
+	}
+	if !story.Indoor || !estimate {
+		t.Errorf("story indoor %v, estimate statement %v; want both", story.Indoor, estimate)
 	}
 }

@@ -30,7 +30,14 @@ type FileID struct {
 type Activity struct {
 	FileID FileID
 
-	Sport          string
+	Sport string
+	// SubSport is the device's own word for the kind of ride ("indoor_cycling",
+	// "road"), empty when it wrote none.
+	SubSport string
+	// Indoor is a ride on a trainer (#1954): the device said so (SubSport), or
+	// it recorded neither a position nor a distance. Such a ride counts by
+	// time, heart rate and load, never by km or speed.
+	Indoor         bool
 	StartedAt      time.Time
 	ElapsedSeconds int
 	MovingSeconds  int
@@ -192,6 +199,7 @@ func Parse(data []byte) (act *Activity, err error) {
 	}
 
 	a.Samples = make([]Sample, 0, len(fileActivity.Records))
+	var hasPosition, hasSpeed bool
 	for _, rec := range fileActivity.Records {
 		s := Sample{Time: rec.Timestamp}
 		if rec.PositionLat != basetype.Sint32Invalid && rec.PositionLong != basetype.Sint32Invalid {
@@ -264,7 +272,19 @@ func Parse(data []byte) (act *Activity, err error) {
 			s.Resistance = &v
 		}
 		a.Samples = append(a.Samples, s)
+		hasPosition = hasPosition || s.Lat != nil
+		hasSpeed = hasSpeed || (s.SpeedMps != nil && *s.SpeedMps > 0)
 	}
+
+	if session.SubSport != typedef.SubSportInvalid {
+		a.SubSport = session.SubSport.String()
+	}
+	// Without a position or a speed nothing measured a distance: a 0 the
+	// device wrote anyway means "none", not a ride that went nowhere.
+	if !hasPosition && !hasSpeed && a.DistanceMeters != nil && *a.DistanceMeters == 0 {
+		a.DistanceMeters = nil
+	}
+	a.Indoor = indoorSubSports[session.SubSport] || (!hasPosition && a.DistanceMeters == nil)
 
 	a.Laps = make([]Lap, 0, len(fileActivity.Laps))
 	for _, lap := range fileActivity.Laps {
@@ -289,6 +309,14 @@ func Parse(data []byte) (act *Activity, err error) {
 	}
 
 	return a, nil
+}
+
+// indoorSubSports are the sub-sports a device writes for a ride that went
+// nowhere: a trainer, a spin bike, a virtual ride (Zwift and the like).
+var indoorSubSports = map[typedef.SubSport]bool{
+	typedef.SubSportIndoorCycling:   true,
+	typedef.SubSportSpin:            true,
+	typedef.SubSportVirtualActivity: true,
 }
 
 func uint8OrNil(v uint8) *float64 {

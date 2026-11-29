@@ -13,6 +13,9 @@ export interface ActivitySummary {
 	avg_heart_rate: number | null;
 	/** Whether this ride currently has an active share link (#641/#649). */
 	is_shared: boolean;
+	/** A ride on a trainer (#1954): no position, no distance. Shown by time,
+	 *  heart rate and load, never by km or speed. */
+	indoor: boolean;
 	/** The ride's character at a glance in the list (#633) — absent without
 	 *  enough recorded pulse, same rule as the ride-detail zones. */
 	zones?: ZoneShares | null;
@@ -142,6 +145,9 @@ export interface RideStatement {
 		// A personal record this ride just set — own history only, never a
 		// comparison with other riders (#636).
 		| 'milestone'
+		// A load or zone built on an assumed threshold (#1955): neutral, with a
+		// way to the profile to make it exact.
+		| 'estimate'
 		| 'hint_profile'
 		| 'hint_history';
 }
@@ -176,6 +182,8 @@ export interface RideStory {
 	/** Time per heart-rate band (#621). Absent without a threshold heart rate
 	 *  or with too little pulse recorded. */
 	zones?: ZoneDistribution;
+	/** A ride on a trainer (#1954): no map, time and pulse lead. */
+	indoor?: boolean;
 }
 
 export async function getActivityStory(id: number): Promise<RideStory> {

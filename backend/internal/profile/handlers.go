@@ -181,11 +181,13 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) {
 
 	// Setting FTP/LTHR for the first time shouldn't strand every activity
 	// uploaded before that moment without a TSS forever — recompute the
-	// ones that don't have one yet. Best-effort: a failure here doesn't fail
+	// ones that don't have one yet, and the ones scored on an assumed
+	// threshold (#1955), which a real one (or a birth year that changes what
+	// counts as plausible) replaces. Best-effort: a failure here doesn't fail
 	// the settings update itself, just logs (the next poller/upload-triggered
 	// analyze call would eventually catch new activities anyway; this is
 	// specifically for the backlog of already-uploaded ones).
-	if body.FTPWatts != nil || body.LTHRBpm != nil {
+	if body.FTPWatts != nil || body.LTHRBpm != nil || body.BirthYear != nil {
 		h.recomputeMissingTSS(r.Context(), userID)
 	}
 
@@ -194,7 +196,7 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handlers) recomputeMissingTSS(ctx context.Context, userID int64) {
 	rows, err := h.pool.Query(ctx,
-		`SELECT id FROM activities WHERE user_id = $1 AND training_stress_score IS NULL`, userID)
+		`SELECT id FROM activities WHERE user_id = $1 AND (training_stress_score IS NULL OR tss_assumed)`, userID)
 	if err != nil {
 		log.Printf("profile: recomputeMissingTSS: user_id=%d query failed: %v", userID, err)
 		return

@@ -44,11 +44,27 @@ func (h *Handlers) trainingLoad(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Fitness built on an assumed threshold says so (#1955): rides of the last
+	// six weeks, the window that still carries weight in it.
+	status := TrainingStatus(series)
+	var assumed bool
+	if err := h.pool.QueryRow(r.Context(), `
+		SELECT EXISTS (SELECT 1 FROM activities
+		               WHERE user_id = $1 AND tss_assumed AND started_at > now() - interval '42 days')`,
+		userID,
+	).Scan(&assumed); err != nil {
+		http.Error(w, "could not compute training load", http.StatusInternalServerError)
+		return
+	}
+	if assumed && len(series) > 0 {
+		status.Statements = append(status.Statements, AssumedThresholdStatement("deiner letzten Wochen"))
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(trainingLoadResponse{
 		Series:   series,
 		Insights: Insights(series),
-		Status:   TrainingStatus(series),
+		Status:   status,
 	})
 }
 

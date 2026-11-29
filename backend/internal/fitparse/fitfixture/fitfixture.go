@@ -130,6 +130,57 @@ func ValidActivity(serialNumber uint32, timeCreated time.Time, numRecords int) [
 	return buf.Bytes()
 }
 
+// HeartRateOnlyActivity builds a ride on a basic trainer (#1954): 1 Hz
+// records with heart rate only (no position, speed, power or cadence), a
+// cycling session with the given sub-sport (typedef.SubSportInvalid for a
+// device that writes none) and, if zeroDistance, a total distance of 0 as
+// some devices write instead of leaving it out.
+func HeartRateOnlyActivity(serialNumber uint32, timeCreated time.Time, numRecords int, subSport typedef.SubSport, zeroDistance bool) []byte {
+	fileID := mesgdef.NewFileId(nil)
+	fileID.Type = typedef.FileActivity
+	fileID.Manufacturer = typedef.ManufacturerDevelopment
+	fileID.Product = 1
+	fileID.SerialNumber = serialNumber
+	fileID.TimeCreated = timeCreated
+
+	messages := []proto.Message{fileID.ToMesg(nil)}
+	for i := 0; i < numRecords; i++ {
+		rec := mesgdef.NewRecord(nil)
+		rec.Timestamp = timeCreated.Add(time.Duration(i) * time.Second)
+		rec.HeartRate = uint8(125 + i%25)
+		messages = append(messages, rec.ToMesg(nil))
+	}
+
+	endTime := timeCreated.Add(time.Duration(numRecords) * time.Second)
+	session := mesgdef.NewSession(nil)
+	session.Timestamp = endTime
+	session.StartTime = timeCreated
+	session.Sport = typedef.SportCycling
+	session.SubSport = subSport
+	session.TotalElapsedTime = uint32(numRecords * 1000)
+	session.TotalTimerTime = uint32(numRecords * 1000)
+	if zeroDistance {
+		session.TotalDistance = 0
+	}
+	session.AvgHeartRate = 137
+	session.MaxHeartRate = 149
+	messages = append(messages, session.ToMesg(nil))
+
+	activityMesg := mesgdef.NewActivity(nil)
+	activityMesg.Timestamp = endTime
+	activityMesg.TotalTimerTime = session.TotalTimerTime
+	activityMesg.NumSessions = 1
+	activityMesg.Type = typedef.ActivityManual
+	messages = append(messages, activityMesg.ToMesg(nil))
+
+	var buf bytes.Buffer
+	enc := encoder.New(&buf)
+	if err := enc.Encode(&proto.FIT{Messages: messages}); err != nil {
+		panic("fitfixture: encode failed: " + err.Error())
+	}
+	return buf.Bytes()
+}
+
 // Truncate corrupts a valid FIT byte stream by cutting off its CRC trailer,
 // producing a file that fails checksum validation on decode.
 func Truncate(valid []byte) []byte {

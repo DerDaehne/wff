@@ -45,6 +45,10 @@ func DataGaps(ctx context.Context, pool *pgxpool.Pool, userID int64, estimates E
 		hasPower             bool
 		hasHR                bool
 		longestGain          *float64
+		// Outside and on a trainer in the last eight weeks (#1959): a rider
+		// who has only been on the trainer gets no climb to ride and the
+		// threshold test as a trainer session.
+		recentOutdoor, recentIndoor bool
 	)
 
 	if err := pool.QueryRow(ctx,
@@ -61,13 +65,16 @@ func DataGaps(ctx context.Context, pool *pgxpool.Pool, userID int64, estimates E
 		SELECT
 			coalesce(bool_or(normalized_power_watts IS NOT NULL), false),
 			coalesce(bool_or(avg_heart_rate IS NOT NULL), false),
-			max(elevation_gain_meters)
+			max(elevation_gain_meters),
+			coalesce(bool_or(NOT indoor AND started_at > now() - interval '56 days'), false),
+			coalesce(bool_or(indoor AND started_at > now() - interval '56 days'), false)
 		FROM activities
 		WHERE user_id = $1 AND started_at > now() - make_interval(days => $2)`,
 		userID, estimateHistoryDays,
-	).Scan(&hasPower, &hasHR, &longestGain); err != nil {
+	).Scan(&hasPower, &hasHR, &longestGain, &recentOutdoor, &recentIndoor); err != nil {
 		return nil, err
 	}
+	trainerOnly := recentIndoor && !recentOutdoor
 
 	observedMax, err := ObservedMax(ctx, pool, userID)
 	if err != nil {
@@ -76,8 +83,17 @@ func DataGaps(ctx context.Context, pool *pgxpool.Pool, userID int64, estimates E
 
 	var gaps []Gap
 
-	// Cheapest first: a number typed into a form, no riding required.
-	if weight == nil {
+	// Cheapest first: a number typed into a form, no riding required. On a
+	// trainer there is no hill to turn into watts, but the pulse's calories
+	// need the weight just the same.
+	if weight == nil && trainerOnly && hasHR {
+		gaps = append(gaps, Gap{
+			Key:     GapWeight,
+			Unlocks: "Wie viele Kalorien eine Fahrt gekostet hat.",
+			Instruction: "Trag dein Körpergewicht oben ein. Der Energieverbrauch aus dem Puls hängt " +
+				"daran — ohne es sagt die App lieber nichts als zu raten.",
+		})
+	} else if weight == nil && !trainerOnly {
 		gaps = append(gaps, Gap{
 			Key:     GapWeight,
 			Unlocks: "Wie viel Kraft du am Berg trittst — in Watt, ohne Leistungsmesser.",
@@ -99,19 +115,28 @@ func DataGaps(ctx context.Context, pool *pgxpool.Pool, userID int64, estimates E
 		})
 	}
 
-	// Only nag about the threshold when neither a stored value nor an estimate
-	// from the rides exists — otherwise the profile already offers it.
-	if ftp == nil && lthr == nil && estimates.FTPWatts == nil && estimates.LTHRBpm == nil {
-		gaps = append(gaps, Gap{
-			Key: GapThreshold,
-			Unlocks: "Wie hart eine Fahrt für dich war, und damit deine Trainingsbelastung, " +
-				"Fitness und Form.",
-			Instruction: "Such dir eine Strecke, auf der du 20 Minuten am Stück fahren kannst, ohne " +
-				"anhalten zu müssen — leicht ansteigend ist ideal, weil dein Tempo dann von allein " +
-				"gleichmäßig bleibt. Fahr so schnell, wie du es gerade noch 20 Minuten durchhältst: " +
-				"am Ende soll es richtig wehtun, aber du sollst nicht schon vorher einbrechen. Danach " +
-				"lädst du die Fahrt hoch wie immer.",
-		})
+	// The threshold until one is entered (#1959): an estimate from the rides
+	// (or the zones' stand-in) carries the load meanwhile, so the gap says what
+	// a real one would sharpen instead of disappearing.
+	if ftp == nil && lthr == nil {
+		unlocks := "Wie hart eine Fahrt für dich war, und damit deine Trainingsbelastung, " +
+			"Fitness und Form."
+		if estimates.FTPWatts != nil || estimates.LTHRBpm != nil {
+			unlocks = "Genauere Zonen und Belastung: bis dahin rechnet die App mit einer Schätzung aus " +
+				"deinen Fahrten, die du oben auch übernehmen kannst."
+		}
+		instruction := "Such dir eine Strecke, auf der du 20 Minuten am Stück fahren kannst, ohne " +
+			"anhalten zu müssen — leicht ansteigend ist ideal, weil dein Tempo dann von allein " +
+			"gleichmäßig bleibt. Fahr so schnell, wie du es gerade noch 20 Minuten durchhältst: " +
+			"am Ende soll es richtig wehtun, aber du sollst nicht schon vorher einbrechen. Danach " +
+			"lädst du die Fahrt hoch wie immer."
+		if trainerOnly {
+			instruction = "Das geht auch auf dem Trainer: fahr dich 10 Minuten locker ein, dann 20 Minuten " +
+				"so hart, wie du es gerade noch gleichmäßig durchhältst — gleicher Gang, gleicher " +
+				"Widerstand, die Trittfrequenz halten. Am Ende soll es richtig wehtun, aber du sollst " +
+				"nicht schon vorher einbrechen. Danach lädst du die Fahrt hoch wie immer."
+		}
+		gaps = append(gaps, Gap{Key: GapThreshold, Unlocks: unlocks, Instruction: instruction})
 	}
 
 	// Pulsbereiche ganz ohne Schwellentest (#624): der bisher härteste
@@ -133,8 +158,9 @@ func DataGaps(ctx context.Context, pool *pgxpool.Pool, userID int64, estimates E
 	}
 
 	// A climb worth the name is what VAM needs; the thresholds are the ones
-	// bestClimb uses, so the instruction and the analysis agree.
-	if longestGain == nil || *longestGain < minClimbGainMeters {
+	// bestClimb uses, so the instruction and the analysis agree. Not to a rider
+	// who is on the trainer for the winter: there is no hill to send them to.
+	if !trainerOnly && (longestGain == nil || *longestGain < minClimbGainMeters) {
 		gaps = append(gaps, Gap{
 			Key:     GapClimb,
 			Unlocks: "Deine Kletterrate — die einzige harte Leistungszahl, die ganz ohne Messgerät geht.",

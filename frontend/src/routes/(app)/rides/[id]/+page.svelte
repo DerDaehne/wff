@@ -62,7 +62,7 @@
 	// {#if}: the map is expensive to tear down and recreate, and the charts
 	// have nothing to lose by staying alive off-screen either.
 	let activeTab: 'uebersicht' | 'karte' | 'analyse' = $state('uebersicht');
-	const tabs = [
+	const allTabs = [
 		{ key: 'uebersicht', label: 'Übersicht' },
 		{ key: 'karte', label: 'Karte' },
 		{ key: 'analyse', label: 'Analyse' }
@@ -247,6 +247,11 @@
 		)
 	);
 	let gpsCoords = $derived(trackSamples.map((s) => [s.lon, s.lat] as [number, number]));
+	// A ride without a position (on a trainer, #1957) has no map: the Karte
+	// facet goes rather than standing there with two empty messages. The
+	// samples are in before the page renders, so it never comes and goes.
+	let hasMap = $derived(gpsCoords.length > 1);
+	let tabs = $derived(hasMap ? allTabs : allTabs.filter((t) => t.key !== 'karte'));
 
 	// Strecke einfärben nach Tempo/Puls/Leistung (#653): which metric currently
 	// colours the track, chosen once the ride's samples say what it recorded
@@ -715,15 +720,15 @@
 		</section>
 	</div>
 
-	<div
-		role="tabpanel"
-		id="ride-panel-karte"
-		aria-labelledby="ride-tab-karte"
-		hidden={activeTab !== 'karte'}
-	>
-		<section class="sec first">
-			<h2 class="rk-group">Wo du gefahren bist</h2>
-			{#if gpsCoords.length > 1}
+	{#if hasMap}
+		<div
+			role="tabpanel"
+			id="ride-panel-karte"
+			aria-labelledby="ride-tab-karte"
+			hidden={activeTab !== 'karte'}
+		>
+			<section class="sec first">
+				<h2 class="rk-group">Wo du gefahren bist</h2>
 				<fieldset class="rk-segments">
 					<legend class="rk-sr">Strecke zeigen nach</legend>
 					{#each colorMetrics as m (m.key)}
@@ -744,28 +749,26 @@
 						</span>
 					</div>
 				{/if}
-			{:else}
-				<p class="rk-empty">Für diese Fahrt wurde keine Position aufgezeichnet.</p>
-			{/if}
-		</section>
+			</section>
 
-		<section class="sec">
-			<h2 class="rk-group">Bergauf, bergab</h2>
-			<p class="sub">Höhe über dem Meer im Verlauf der Fahrt</p>
-			{#if hasElevation}
-				<LineChart
-					xValues={elapsedMinutes}
-					series={[{ name: 'Höhe', values: samples.map((s) => s.altitude_meters) }]}
-					xFormat={formatElapsed}
-					yFormat={(y) => `${Math.round(y)} m`}
-					ariaLabel="Höhenprofil"
-					height={160}
-				/>
-			{:else}
-				<p class="rk-empty">Für diese Fahrt wurden keine Höhendaten aufgezeichnet.</p>
-			{/if}
-		</section>
-	</div>
+			<section class="sec">
+				<h2 class="rk-group">Bergauf, bergab</h2>
+				<p class="sub">Höhe über dem Meer im Verlauf der Fahrt</p>
+				{#if hasElevation}
+					<LineChart
+						xValues={elapsedMinutes}
+						series={[{ name: 'Höhe', values: samples.map((s) => s.altitude_meters) }]}
+						xFormat={formatElapsed}
+						yFormat={(y) => `${Math.round(y)} m`}
+						ariaLabel="Höhenprofil"
+						height={160}
+					/>
+				{:else}
+					<p class="rk-empty">Für diese Fahrt wurden keine Höhendaten aufgezeichnet.</p>
+				{/if}
+			</section>
+		</div>
+	{/if}
 
 	<div
 		role="tabpanel"

@@ -41,6 +41,28 @@
 	// view must not disagree about what matters. Figures a ride has no value
 	// for are dropped, so a preference never leaves a gap.
 	function figuresFor(ride: ActivitySummary) {
+		// A ride on a trainer (#1957) has no km and no speed: time, pulse and
+		// load, in the order of its own tiles.
+		if (ride.indoor) {
+			const indoor = [
+				{ metric: 'duration', value: formatDuration(ride.moving_seconds), label: 'Dauer' }
+			];
+			if (ride.avg_heart_rate !== null) {
+				indoor.push({
+					metric: 'heart_rate',
+					value: `${ride.avg_heart_rate.toFixed(0)} bpm`,
+					label: '⌀ Puls'
+				});
+			}
+			if (ride.training_stress_score !== null) {
+				indoor.push({
+					metric: 'load',
+					value: ride.training_stress_score.toFixed(0),
+					label: 'Belastung'
+				});
+			}
+			return indoor;
+		}
 		const figures = [
 			{ metric: 'distance', value: formatDistance(ride.distance_meters), label: 'Distanz' },
 			{ metric: 'duration', value: formatDuration(ride.moving_seconds), label: 'Dauer' }
@@ -166,6 +188,7 @@
 						>
 							<span class="when">
 								<b>{rideDate(ride.started_at)}</b>
+								{#if ride.indoor}<span class="rk-tag">drinnen</span>{/if}
 								{#if ride.is_shared}<span class="rk-tag">geteilt</span>{/if}
 							</span>
 							<!-- The ride's character in words (#633), right under the date, and

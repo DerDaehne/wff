@@ -88,14 +88,14 @@ func (h *Handlers) story(w http.ResponseWriter, r *http.Request) {
 		SELECT a.user_id, a.started_at, a.elapsed_seconds, a.moving_seconds, a.distance_meters,
 		       a.elevation_gain_meters, a.intensity_factor, a.training_stress_score, a.normalized_power_watts,
 		       a.avg_power_watts, u.weight_kg, coalesce(u.primary_metric, ''), u.lthr_bpm,
-		       a.avg_heart_rate, u.birth_year, u.sex
+		       a.avg_heart_rate, u.birth_year, u.sex, a.indoor, a.tss_assumed
 		FROM activities a JOIN users u ON u.id = a.user_id
 		WHERE a.id = $1`,
 		activityID,
 	).Scan(&ownerID, &facts.StartedAt, &facts.ElapsedSeconds, &facts.MovingSeconds, &facts.DistanceMeters,
 		&facts.ElevationGainMeters, &facts.IntensityFactor, &facts.TSS, &normalizedPower,
 		&avgPower, &facts.WeightKg, &facts.PrimaryMetric, &lthrBpm,
-		&facts.AvgHeartRate, &facts.BirthYear, &facts.Sex)
+		&facts.AvgHeartRate, &facts.BirthYear, &facts.Sex, &facts.Indoor, &facts.LoadAssumed)
 	if err != nil || ownerID != userID {
 		// Same 404 for "not yours" and "doesn't exist" — see samples().
 		http.Error(w, "activity not found", http.StatusNotFound)
@@ -268,6 +268,9 @@ type activitySummary struct {
 	// IsShared surfaces the #641 share-link status in the list (#649) — until
 	// now a rider could only see it by opening the ride.
 	IsShared bool `json:"is_shared"`
+	// Indoor is a ride on a trainer (#1954): the list shows its time, heart
+	// rate and load instead of distance and speed.
+	Indoor bool `json:"indoor"`
 	// Zones is the ride's character at a glance in the list (#633) — nil
 	// without enough recorded pulse, same rule as the ride-detail zones.
 	Zones *analyze.ZoneShares `json:"zones,omitempty"`
@@ -284,7 +287,7 @@ func (h *Handlers) list(w http.ResponseWriter, r *http.Request) {
 
 	rows, err := h.pool.Query(r.Context(),
 		`SELECT id, started_at, sport, elapsed_seconds, moving_seconds, distance_meters, training_stress_score,
-		        avg_power_watts, avg_heart_rate,
+		        avg_power_watts, avg_heart_rate, indoor,
 		        EXISTS (SELECT 1 FROM ride_shares s WHERE s.activity_id = a.id AND s.revoked_at IS NULL),
 		        bike_id
 		 FROM activities a WHERE user_id = $1 ORDER BY started_at DESC`,
@@ -302,7 +305,7 @@ func (h *Handlers) list(w http.ResponseWriter, r *http.Request) {
 		var a activitySummary
 		if err := rows.Scan(
 			&a.ID, &a.StartedAt, &a.Sport, &a.ElapsedSeconds, &a.MovingSeconds, &a.DistanceMeters, &a.TrainingStressScore,
-			&a.AvgPowerWatts, &a.AvgHeartRate, &a.IsShared, &a.BikeID,
+			&a.AvgPowerWatts, &a.AvgHeartRate, &a.Indoor, &a.IsShared, &a.BikeID,
 		); err != nil {
 			http.Error(w, "could not load activities", http.StatusInternalServerError)
 			return
