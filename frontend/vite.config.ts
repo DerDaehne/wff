@@ -59,8 +59,8 @@ export default defineConfig({
 				// still the pre-Nocturne teal brand colour. Matches the light
 				// scheme's --rk-bg, since manifest values can't themselves
 				// vary by scheme.
-				theme_color: '#ffffff',
-				background_color: '#ffffff',
+				theme_color: '#faf8f4',
+				background_color: '#faf8f4',
 				icons: [
 					{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
 					{ src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

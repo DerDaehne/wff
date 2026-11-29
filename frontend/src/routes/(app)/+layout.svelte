@@ -261,6 +261,7 @@
 			class="rk-ab goto"
 			type="button"
 			popovertarget="palette"
+			aria-expanded="false"
 			aria-label="gehe zu"
 			aria-keyshortcuts="Control+K Meta+K"
 		>

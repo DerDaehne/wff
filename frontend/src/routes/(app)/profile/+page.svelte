@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { confirm, grid, panorama } from '$lib/rekta/rekta.js';
 	import { toast } from '$lib/toast';
+	import { keepFocus } from '$lib/focus';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import {
@@ -103,7 +104,7 @@
 	}
 
 	// Rekta's question sheet before a passkey goes; keeping it is the safe answer.
-	async function askRemovePasskey(id: number, name: string) {
+	async function askRemovePasskey(id: number, name: string, button: HTMLElement) {
 		const ok = await confirm({
 			kicker: 'Passkey löschen',
 			title: `„${name}“ löschen?`,
@@ -112,15 +113,16 @@
 			cancel: 'Behalten',
 			safe: 'cancel'
 		});
-		if (ok) await removePasskey(id);
+		if (ok) await removePasskey(id, keepFocus(button.closest('li') ?? button));
 	}
 
-	async function removePasskey(id: number) {
+	async function removePasskey(id: number, refocus: () => Promise<void>) {
 		deletingPasskeyID = id;
 		deletePasskeyError = '';
 		try {
 			await deletePasskey(id);
 			passkeys = passkeys.filter((p) => p.id !== id);
+			await refocus();
 		} catch (err) {
 			// 409 is the one error case a rider can actually cause here (trying
 			// to delete their last passkey) — worth a real translation; every
@@ -472,7 +474,7 @@
 									data-status="error"
 									type="button"
 									disabled={deletingPasskeyID === passkey.id}
-									onclick={() => askRemovePasskey(passkey.id, passkey.name)}
+									onclick={(e) => askRemovePasskey(passkey.id, passkey.name, e.currentTarget)}
 								>
 									{deletingPasskeyID === passkey.id ? 'Löscht…' : 'Löschen'}
 								</button>
@@ -593,9 +595,11 @@
 		margin-top: var(--rk-space-xs);
 	}
 
+	/* Under a section title Rekta sets the space above (layout.md, "A
+	   section's space": the title stands space-l from what follows). */
 	.sub {
 		max-width: 60ch;
-		margin: var(--rk-space-xs) 0 var(--rk-space-m);
+		margin-bottom: var(--rk-space-m);
 		color: var(--rk-text-contrast-high);
 	}
 

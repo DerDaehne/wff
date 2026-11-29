@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { confirm, drop } from '$lib/rekta/rekta.js';
 	import { toast } from '$lib/toast';
+	import { keepFocus } from '$lib/focus';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { uploadActivity, friendlyUploadError } from '$lib/activities';
@@ -58,7 +59,7 @@
 		}
 	}
 
-	async function revoke(token: DeviceToken) {
+	async function revoke(token: DeviceToken, button: HTMLElement) {
 		const ok = await confirm({
 			kicker: 'Schlüssel löschen',
 			title: `„${token.name}“ löschen?`,
@@ -69,9 +70,11 @@
 		});
 		if (!ok) return;
 		tokenError = '';
+		const refocus = keepFocus(button.closest('li') ?? button);
 		try {
 			await revokeDeviceToken(token.id);
 			tokens = tokens.filter((t) => t.id !== token.id);
+			await refocus();
 		} catch {
 			tokenError = 'Der Geräteschlüssel konnte nicht gelöscht werden.';
 		}
@@ -234,8 +237,11 @@
 								: 'noch nie benutzt'}
 						</p>
 					</div>
-					<button class="rk-btn" data-status="error" type="button" onclick={() => revoke(token)}
-						>Löschen</button
+					<button
+						class="rk-btn"
+						data-status="error"
+						type="button"
+						onclick={(e) => revoke(token, e.currentTarget)}>Löschen</button
 					>
 				</li>
 			{/each}

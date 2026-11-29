@@ -16,9 +16,12 @@
 		     paints an opaque colour); matching --rk-bg exactly is what makes
 		     it read as "gone" instead of as a colour of its own. Two tags, not
 		     one dynamic value: the browser itself picks the matching one before
-		     any CSS or JS runs, so there's no flash of the wrong colour. -->
-		<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
-		<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e0e12" />
+		     any CSS or JS runs, so there's no flash of the wrong colour. The
+		     values are Rekta's --rk-bg per theme (warm neutrals, after 0.6.0):
+		     after a Rekta update that moves bg, change them here and in the
+		     manifest (Rekta feedback kabai #1948). -->
+		<meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf8f4" />
+		<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1916" />
 		<!-- In the static HTML, not in svelte:head: without server rendering the
 		     browser would ask for /favicon.ico before any script runs. -->
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" />

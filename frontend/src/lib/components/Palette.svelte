@@ -52,6 +52,11 @@
 	}
 
 	function ontoggle(ev: ToggleEvent) {
+		// The opener says the palette is open, and Rekta's app bar holds its
+		// press tint meanwhile (navigation.md, "A control whose surface is
+		// open"): popovertarget alone sets no attribute (Rekta feedback #1949).
+		for (const opener of document.querySelectorAll('[popovertarget="palette"]'))
+			opener.setAttribute('aria-expanded', String(ev.newState === 'open'));
 		if (ev.newState !== 'open') return;
 		query = '';
 		active = 0;

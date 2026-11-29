@@ -1,9 +1,8 @@
 /*! Rekta Design, vendored by WFF. Do not edit: run frontend/scripts/sync-rekta.mjs.
  * Source: https://github.com/DerDaehne/rekta-design
- * Commit: 1116956c67ed9d34a90a0bed18e1046ebdb3366e
- * Tag: v0.6.0
+ * Commit: d8a28c7e30fa21d9759b9da76885313d27b7ab97
  * Generator: scripts/build.mjs -> dist/rekta.strings.de.js
- * SHA-256 of everything below this header: e2161d4b1c2c7472f5a0b651fb4e94f3b43889bf8eddbc4278e818fe3f05c7e8
+ * SHA-256 of everything below this header: 86f0dd314248a57b8e39f360c7a47a3f5f8bce01091627e7b2c942dba5ea64f2
  * License: MIT (code, tokens, CSS, JS), see LICENSE and NOTICE in the source repository;
  * some token values derive from the Porsche Design System (Apache-2.0, values only).
  * Barlow: SIL Open Font License 1.1, see fonts/OFL.txt.
@@ -15,6 +14,8 @@ export const de = {
   noValue: 'kein Wert', reload: 'neu laden',
   undoWindow: { one: (seconds, again) => `, 1 Sekunde${again ? ' zum Rückgängigmachen' : ''}`, other: (seconds, again) => `, ${seconds} Sekunden${again ? ' zum Rückgängigmachen' : ''}` },
   bannerStill: (event, word) => `${event}. Das Banner zeigt weiter „${word}“, bis das endet.`,
+  hide: 'ausblenden',
+  bannerHidden: (word) => `${word} ausgeblendet. Die App-Leiste zeigt es weiter, bis es endet.`,
   chosen: (summary, chosen) => `${summary}: ${chosen}`,
   selected: { one: (n) => `${n} ausgewählt`, other: (n) => `${n} ausgewählt` },
   columnWidth: (column) => `Breite von ${column}`,
@@ -56,4 +57,7 @@ export const de = {
   keyMeta: (os) => (os === 'windows' ? 'Win' : 'Super'),
   cannotAct: (label, reason) => `${label} (${reason})`,
   back: 'zurück',
+  copied: 'kopiert',
+  notCopied: 'nicht kopiert',
+  copyHint: (keys) => `${keys} kopiert`,
 };

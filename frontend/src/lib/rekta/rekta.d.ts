@@ -1,9 +1,8 @@
 /*! Rekta Design, vendored by WFF. Do not edit: run frontend/scripts/sync-rekta.mjs.
  * Source: https://github.com/DerDaehne/rekta-design
- * Commit: 1116956c67ed9d34a90a0bed18e1046ebdb3366e
- * Tag: v0.6.0
+ * Commit: d8a28c7e30fa21d9759b9da76885313d27b7ab97
  * Generator: scripts/build.mjs -> dist/rekta.d.ts
- * SHA-256 of everything below this header: 375b28397199af2d6c1132d5d92d0bb93a0d8c6cc9288edec326ebb0808353ea
+ * SHA-256 of everything below this header: 9d9b75f80a2714fbb3c006c44836dc0092c6d4790868ef3cdae8b860adc33ada
  * License: MIT (code, tokens, CSS, JS), see LICENSE and NOTICE in the source repository;
  * some token values derive from the Porsche Design System (Apache-2.0, values only).
  * Barlow: SIL Open Font License 1.1, see fonts/OFL.txt.
@@ -46,20 +45,24 @@ export declare const tokens: {
   px(name: string, el?: Element): number;
 };
 
-type PrefName = 'theme' | 'density' | 'motion' | 'contrast' | 'transparency' | 'accent';
+type PrefName = 'theme' | 'ground' | 'density' | 'motion' | 'contrast' | 'transparency' | 'accent';
 /** A named accent of tokens/rekta.accents.json, or `product`: the product's own `--rk-accent` (ink when it sets none). */
 type AccentName = 'product' | 'ink' | 'teal' | 'steel' | 'violet' | 'mauve' | 'pink' | 'magenta';
 export declare const prefs: {
   key: string;
   read(): Partial<Record<PrefName, string>>;
   write(all: Partial<Record<PrefName, string>>): void;
-  get(name: 'theme'): 'system' | 'light' | 'dark';
+  get(name: 'theme'): 'system' | 'light' | 'dark' | 'dusk';
+  get(name: 'ground'): 'normal' | 'black';
   get(name: 'density'): 'auto' | 'comfortable' | 'compact';
   get(name: 'motion'): 'system' | 'on' | 'off';
   get(name: 'contrast'): 'system' | 'more' | 'normal';
   get(name: 'transparency'): 'system' | 'reduce' | 'normal';
   get(name: 'accent'): AccentName | (string & {});
-  set(name: 'theme', value: 'system' | 'light' | 'dark', options?: { remember?: boolean }): void;
+  /** dusk: a theme of its own, made from a picture; its light or its dark variant as the system's setting says. */
+  set(name: 'theme', value: 'system' | 'light' | 'dark' | 'dusk', options?: { remember?: boolean }): void;
+  /** black: a dark theme (dark, or dusk's dark variant) on a black ground (for OLED screens), its glass the ground; a light one keeps its own. */
+  set(name: 'ground', value: 'normal' | 'black', options?: { remember?: boolean }): void;
   set(name: 'density', value: 'auto' | 'comfortable' | 'compact', options?: { remember?: boolean }): void;
   set(name: 'motion', value: 'system' | 'on' | 'off', options?: { remember?: boolean }): void;
   /** more: every text pair at 7:1 and a frame on status tiles; normal: as designed, whatever the system asks. */
@@ -226,6 +229,8 @@ export interface BannerState {
   until?: string;
   on?: string;
   off?: string;
+  /** The person may hide it with a quiet × until it ends (never an alert; only with `liveWord`). */
+  hideable?: boolean;
 }
 export declare function banner(el: HTMLElement, options: {
   states: Record<string, BannerState>;
@@ -241,6 +246,8 @@ export declare function banner(el: HTMLElement, options: {
   update(name: string, text: string): void;
   toggle(name: string, options?: { from?: HTMLElement | null; since?: Date | string | number | false | null }): void;
   is(name: string): boolean;
+  /** The person hid this state; it shows again once it ends and starts anew. */
+  hidden(name: string): boolean;
   readonly shown: string | null;
 };
 
@@ -396,12 +403,20 @@ export declare function sortable(list: HTMLElement, options?: {
   onMove?: ((from: number, to: number, item: HTMLElement) => void) | null;
 }): Destroyable & { move(item: HTMLElement, to: number): boolean; refresh(): void };
 
+/** A statement block of values to copy: one focus stop, Ctrl/Cmd+C copies it whole as lines (`text`, else the lines it
+ * shows) and the toaster says "copied"; a refusal is said in the block's hint. */
+export declare function copyable(el: HTMLElement, options?: {
+  toaster?: Toaster | null;
+  text?: string | (() => string) | null;
+}): Destroyable;
+
 /** Entries a person may remove: a `data-rk-remove` button, Delete, or a drag towards the trailing edge. `left`: the
- * entry has already gone from sight (a drag), so remove it at once. */
+ * entry has already gone from sight (a drag), so remove it at once. When no entry is left, focus goes to the control
+ * before the list, else to the place's focus fallback; `focusBefore()` does that for a control that empties the list. */
 export declare function removable(list: HTMLElement, options?: {
   items?: string;
   onRemove?: (item: HTMLElement, how: { left: boolean }) => void;
-}): Destroyable & { remove(item: HTMLElement): void };
+}): Destroyable & { remove(item: HTMLElement): void; focusBefore(): void };
 
 export declare function virtual(el: HTMLElement, options: {
   count?: number;

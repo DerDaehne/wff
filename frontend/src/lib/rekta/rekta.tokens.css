@@ -1,9 +1,8 @@
 /*! Rekta Design, vendored by WFF. Do not edit: run frontend/scripts/sync-rekta.mjs.
  * Source: https://github.com/DerDaehne/rekta-design
- * Commit: 1116956c67ed9d34a90a0bed18e1046ebdb3366e
- * Tag: v0.6.0
+ * Commit: d8a28c7e30fa21d9759b9da76885313d27b7ab97
  * Generator: scripts/build.mjs -> dist/rekta.tokens.css
- * SHA-256 of everything below this header: 8a2a22b1068856c4698983ca42a7073e4ef408eedf7d41a64ff48f5c2f28a10f
+ * SHA-256 of everything below this header: 2dcd5781524a5556d2856d7c3ea2976e1b5ed85c0d3efea8e0e38ab90880c0f5
  * License: MIT (code, tokens, CSS, JS), see LICENSE and NOTICE in the source repository;
  * some token values derive from the Porsche Design System (Apache-2.0, values only).
  * Barlow: SIL Open Font License 1.1, see fonts/OFL.txt.
@@ -12,13 +11,13 @@
 
 /* Light, comfortable, full motion. */
 :root {
-  --rk-bg: #ffffff;
-  --rk-surface: #eeeff2;
-  --rk-surface-2: #e4e5e9;
-  --rk-text-primary: #010205;
-  --rk-text-contrast-low: #d8d8db;
-  --rk-text-contrast-medium: #6b6d70;
-  --rk-text-contrast-high: #535457;
+  --rk-bg: #faf8f4;
+  --rk-surface: #efeae1;
+  --rk-surface-2: #e5dfd3;
+  --rk-text-primary: #1f1a14;
+  --rk-text-contrast-low: #d8d0c3;
+  --rk-text-contrast-medium: #6a6258;
+  --rk-text-contrast-high: #554e45;
   --rk-accent: var(--rk-text-primary);
   --rk-on-accent: var(--rk-bg);
   --rk-status-info-full: #2762ec;
@@ -32,17 +31,17 @@
   --rk-status-warning-tile: #f8d866;
   --rk-status-error-full: #aa0013;
   --rk-status-error-soft: #ffe2e4;
-  --rk-status-error-tile: #c86065;
+  --rk-status-error-tile: #cb6267;
   --rk-content-teal: #56a8a7;
   --rk-content-steel: #89a2b5;
   --rk-content-violet: #9177b8;
   --rk-content-plum: #c897ca;
   --rk-content-rose: #efb8d1;
-  --rk-focus: #1a44ea;
+  --rk-focus: var(--rk-accent);
   --rk-hover: rgba(148, 149, 152, 0.18);
   --rk-disabled: #949598;
-  --rk-shading: rgba(1, 2, 5, 0.67);
-  --rk-glass: rgba(255, 255, 255, 0.82);
+  --rk-shading: rgba(31, 26, 20, 0.67);
+  --rk-glass: rgba(250, 248, 244, 0.82);
   --rk-control-height: 2.75rem;
   --rk-row-height: 2.75rem;
   --rk-control-padding: 16px;
@@ -89,6 +88,8 @@
   --rk-touch-target: 2.75rem;
   --rk-pane-min: 15rem;
   --rk-tip-gap: 6px;
+  --rk-scrollbar-thickness: 6px;
+  --rk-scrollbar-grip-min: 11px;
   --rk-day-cell: 36px;
   --rk-tile-icon: 48px;
   --rk-tile-icon-large: 96px;
@@ -186,13 +187,13 @@
 /* Dark: the system setting, unless the page chose light; and an explicit choice. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --rk-bg: #0e0e12;
-    --rk-surface: #212225;
-    --rk-surface-2: #2a2b2f;
-    --rk-text-primary: #fbfcff;
-    --rk-text-contrast-low: #404044;
-    --rk-text-contrast-medium: #88898c;
-    --rk-text-contrast-high: #afb0b3;
+    --rk-bg: #1b1916;
+    --rk-surface: #2a2723;
+    --rk-surface-2: #34302b;
+    --rk-text-primary: #f5f1ea;
+    --rk-text-contrast-low: #4b463e;
+    --rk-text-contrast-medium: #9a9285;
+    --rk-text-contrast-high: #b8b0a4;
     --rk-accent: var(--rk-text-primary);
     --rk-on-accent: var(--rk-bg);
     --rk-status-info-full: #178bff;
@@ -204,7 +205,7 @@
     --rk-status-warning-full: #f7cb47;
     --rk-status-warning-soft: #362b0a;
     --rk-status-warning-tile: #6e5900;
-    --rk-status-error-full: #fc4040;
+    --rk-status-error-full: #ff4d49;
     --rk-status-error-soft: #3a0f0f;
     --rk-status-error-tile: #76171f;
     --rk-content-teal: #055959;
@@ -212,22 +213,22 @@
     --rk-content-violet: #665283;
     --rk-content-plum: #633d65;
     --rk-content-rose: #7d415f;
-    --rk-focus: #178bff;
+    --rk-focus: var(--rk-accent);
     --rk-hover: rgba(148, 149, 152, 0.18);
     --rk-disabled: #7e7f82;
-    --rk-shading: rgba(38, 38, 41, 0.67);
-    --rk-glass: rgba(14, 14, 18, 0.82);
+    --rk-shading: rgba(41, 38, 34, 0.67);
+    --rk-glass: rgba(27, 25, 22, 0.82);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --rk-bg: #0e0e12;
-  --rk-surface: #212225;
-  --rk-surface-2: #2a2b2f;
-  --rk-text-primary: #fbfcff;
-  --rk-text-contrast-low: #404044;
-  --rk-text-contrast-medium: #88898c;
-  --rk-text-contrast-high: #afb0b3;
+  --rk-bg: #1b1916;
+  --rk-surface: #2a2723;
+  --rk-surface-2: #34302b;
+  --rk-text-primary: #f5f1ea;
+  --rk-text-contrast-low: #4b463e;
+  --rk-text-contrast-medium: #9a9285;
+  --rk-text-contrast-high: #b8b0a4;
   --rk-accent: var(--rk-text-primary);
   --rk-on-accent: var(--rk-bg);
   --rk-status-info-full: #178bff;
@@ -239,7 +240,7 @@
   --rk-status-warning-full: #f7cb47;
   --rk-status-warning-soft: #362b0a;
   --rk-status-warning-tile: #6e5900;
-  --rk-status-error-full: #fc4040;
+  --rk-status-error-full: #ff4d49;
   --rk-status-error-soft: #3a0f0f;
   --rk-status-error-tile: #76171f;
   --rk-content-teal: #055959;
@@ -247,12 +248,39 @@
   --rk-content-violet: #665283;
   --rk-content-plum: #633d65;
   --rk-content-rose: #7d415f;
-  --rk-focus: #178bff;
+  --rk-focus: var(--rk-accent);
   --rk-hover: rgba(148, 149, 152, 0.18);
   --rk-disabled: #7e7f82;
-  --rk-shading: rgba(38, 38, 41, 0.67);
-  --rk-glass: rgba(14, 14, 18, 0.82);
+  --rk-shading: rgba(41, 38, 34, 0.67);
+  --rk-glass: rgba(27, 25, 22, 0.82);
   color-scheme: dark;
+}
+
+/* Dusk (prefs: theme), a theme the person picks and no system setting asks for: over light, and over dark when the
+   system is dark. Both blocks set the same names (every colour either variant changes), so no light value reaches dark. */
+:root[data-theme="dusk"] {
+  --rk-bg: #f5f9fc;
+  --rk-surface: #e4ecf2;
+  --rk-surface-2: #d7e1e9;
+  --rk-text-primary: #10181c;
+  --rk-text-contrast-low: #c7d3dc;
+  --rk-text-contrast-medium: #5a666c;
+  --rk-text-contrast-high: #475157;
+  --rk-shading: rgba(16, 24, 28, 0.67);
+  --rk-glass: rgba(245, 249, 252, 0.82);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="dusk"] {
+    --rk-bg: #0e1a21;
+    --rk-surface: #1d292f;
+    --rk-surface-2: #273238;
+    --rk-text-primary: #faefef;
+    --rk-text-contrast-low: #3f484e;
+    --rk-text-contrast-medium: #a08e8e;
+    --rk-text-contrast-high: #bdadac;
+    --rk-shading: rgba(32, 39, 43, 0.67);
+    --rk-glass: rgba(14, 26, 33, 0.82);
+  }
 }
 
 /* Compact density: a fine primary pointer and no coarse one, unless the page chose comfortable; and an explicit choice. */
@@ -312,11 +340,12 @@
    Both blocks set the same names (every colour either contrast set changes), so no light value reaches dark. */
 @media (prefers-contrast: more) {
   :root:not([data-contrast="normal"]) {
-    --rk-text-contrast-medium: #4d4e51;
-    --rk-text-contrast-high: #424346;
-    --rk-status-success-tile: #74d8b0;
+    --rk-text-contrast-medium: #534c42;
+    --rk-text-contrast-high: #494239;
+    --rk-status-info-tile: #83a7fa;
+    --rk-status-success-tile: #7ce0b8;
     --rk-status-warning-tile: #f8d866;
-    --rk-status-error-tile: #dd7b7b;
+    --rk-status-error-tile: #ed8a89;
     --rk-content-teal: var(--rk-surface);
     --rk-content-steel: var(--rk-surface);
     --rk-content-violet: var(--rk-surface);
@@ -326,11 +355,12 @@
   }
 }
 :root[data-contrast="more"] {
-  --rk-text-contrast-medium: #4d4e51;
-  --rk-text-contrast-high: #424346;
-  --rk-status-success-tile: #74d8b0;
+  --rk-text-contrast-medium: #534c42;
+  --rk-text-contrast-high: #494239;
+  --rk-status-info-tile: #83a7fa;
+  --rk-status-success-tile: #7ce0b8;
   --rk-status-warning-tile: #f8d866;
-  --rk-status-error-tile: #dd7b7b;
+  --rk-status-error-tile: #ed8a89;
   --rk-content-teal: var(--rk-surface);
   --rk-content-steel: var(--rk-surface);
   --rk-content-violet: var(--rk-surface);
@@ -340,10 +370,11 @@
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
   :root:not([data-contrast="normal"]):not([data-theme="light"]) {
-    --rk-text-contrast-medium: #aeafb1;
-    --rk-text-contrast-high: #c2c3c5;
-    --rk-status-success-tile: #245f5b;
-    --rk-status-warning-tile: #6c5310;
+    --rk-text-contrast-medium: #bab2a4;
+    --rk-text-contrast-high: #d1c9bc;
+    --rk-status-info-tile: #244592;
+    --rk-status-success-tile: #1e5a56;
+    --rk-status-warning-tile: #664d06;
     --rk-status-error-tile: #690615;
     --rk-content-teal: var(--rk-surface);
     --rk-content-steel: var(--rk-surface);
@@ -355,10 +386,11 @@
 }
 @media (prefers-contrast: more) {
   :root:not([data-contrast="normal"])[data-theme="dark"] {
-    --rk-text-contrast-medium: #aeafb1;
-    --rk-text-contrast-high: #c2c3c5;
-    --rk-status-success-tile: #245f5b;
-    --rk-status-warning-tile: #6c5310;
+    --rk-text-contrast-medium: #bab2a4;
+    --rk-text-contrast-high: #d1c9bc;
+    --rk-status-info-tile: #244592;
+    --rk-status-success-tile: #1e5a56;
+    --rk-status-warning-tile: #664d06;
     --rk-status-error-tile: #690615;
     --rk-content-teal: var(--rk-surface);
     --rk-content-steel: var(--rk-surface);
@@ -370,10 +402,11 @@
 }
 @media (prefers-color-scheme: dark) {
   :root[data-contrast="more"]:not([data-theme="light"]) {
-    --rk-text-contrast-medium: #aeafb1;
-    --rk-text-contrast-high: #c2c3c5;
-    --rk-status-success-tile: #245f5b;
-    --rk-status-warning-tile: #6c5310;
+    --rk-text-contrast-medium: #bab2a4;
+    --rk-text-contrast-high: #d1c9bc;
+    --rk-status-info-tile: #244592;
+    --rk-status-success-tile: #1e5a56;
+    --rk-status-warning-tile: #664d06;
     --rk-status-error-tile: #690615;
     --rk-content-teal: var(--rk-surface);
     --rk-content-steel: var(--rk-surface);
@@ -384,16 +417,82 @@
   }
 }
 :root[data-contrast="more"][data-theme="dark"] {
-  --rk-text-contrast-medium: #aeafb1;
-  --rk-text-contrast-high: #c2c3c5;
-  --rk-status-success-tile: #245f5b;
-  --rk-status-warning-tile: #6c5310;
+  --rk-text-contrast-medium: #bab2a4;
+  --rk-text-contrast-high: #d1c9bc;
+  --rk-status-info-tile: #244592;
+  --rk-status-success-tile: #1e5a56;
+  --rk-status-warning-tile: #664d06;
   --rk-status-error-tile: #690615;
   --rk-content-teal: var(--rk-surface);
   --rk-content-steel: var(--rk-surface);
   --rk-content-violet: var(--rk-surface);
   --rk-content-plum: var(--rk-surface);
   --rk-content-rose: var(--rk-surface);
+  --rk-glass: var(--rk-bg);
+}
+
+/* More contrast in dusk: its own contrast sets over the contrast colours above, light first, dark over it. */
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="normal"])[data-theme="dusk"] {
+    --rk-bg: #f5f9fc;
+    --rk-surface: #e4ecf2;
+    --rk-surface-2: #d7e1e9;
+    --rk-text-primary: #10181c;
+    --rk-text-contrast-low: #c7d3dc;
+    --rk-text-contrast-medium: #444f56;
+    --rk-text-contrast-high: #3a444a;
+    --rk-shading: rgba(16, 24, 28, 0.67);
+    --rk-glass: var(--rk-bg);
+  }
+}
+:root[data-contrast="more"][data-theme="dusk"] {
+  --rk-bg: #f5f9fc;
+  --rk-surface: #e4ecf2;
+  --rk-surface-2: #d7e1e9;
+  --rk-text-primary: #10181c;
+  --rk-text-contrast-low: #c7d3dc;
+  --rk-text-contrast-medium: #444f56;
+  --rk-text-contrast-high: #3a444a;
+  --rk-shading: rgba(16, 24, 28, 0.67);
+  --rk-glass: var(--rk-bg);
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-contrast="normal"])[data-theme="dusk"] {
+    --rk-bg: #0e1a21;
+    --rk-surface: #1d292f;
+    --rk-surface-2: #273238;
+    --rk-text-primary: #faefef;
+    --rk-text-contrast-low: #3f484e;
+    --rk-text-contrast-medium: #c0aead;
+    --rk-text-contrast-high: #d2c1c1;
+    --rk-shading: rgba(32, 39, 43, 0.67);
+    --rk-glass: var(--rk-bg);
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-contrast="more"][data-theme="dusk"] {
+    --rk-bg: #0e1a21;
+    --rk-surface: #1d292f;
+    --rk-surface-2: #273238;
+    --rk-text-primary: #faefef;
+    --rk-text-contrast-low: #3f484e;
+    --rk-text-contrast-medium: #c0aead;
+    --rk-text-contrast-high: #d2c1c1;
+    --rk-shading: rgba(32, 39, 43, 0.67);
+    --rk-glass: var(--rk-bg);
+  }
+}
+
+/* The black ground (prefs: ground), a choice of the person's that no system setting makes: over a dark theme only (dark,
+   or dusk under a dark system), after the contrast colours so it lies over them alike. */
+@media (prefers-color-scheme: dark) {
+  :root[data-ground="black"]:not([data-theme="light"]) {
+    --rk-bg: #000000;
+    --rk-glass: var(--rk-bg);
+  }
+}
+:root[data-ground="black"][data-theme="dark"] {
+  --rk-bg: #000000;
   --rk-glass: var(--rk-bg);
 }
 
@@ -457,7 +556,7 @@
 
 /* Accent "teal". */
 :root[data-accent="teal"] {
-  --rk-accent: #049896;
+  --rk-accent: #009694;
   --rk-on-accent: #010205;
 }
 @media (prefers-color-scheme: dark) {
@@ -606,12 +705,12 @@
 }
 @media (prefers-color-scheme: dark) {
   :root[data-accent="mauve"]:not([data-theme="light"]) {
-    --rk-accent: #7a648e;
+    --rk-accent: #7e6892;
     --rk-on-accent: #fbfcff;
   }
 }
 :root[data-accent="mauve"][data-theme="dark"] {
-  --rk-accent: #7a648e;
+  --rk-accent: #7e6892;
   --rk-on-accent: #fbfcff;
 }
 @media (prefers-contrast: more) {
@@ -649,7 +748,7 @@
 
 /* Accent "pink". */
 :root[data-accent="pink"] {
-  --rk-accent: #d858b6;
+  --rk-accent: #d556b4;
   --rk-on-accent: #010205;
 }
 @media (prefers-color-scheme: dark) {
@@ -702,12 +801,12 @@
 }
 @media (prefers-color-scheme: dark) {
   :root[data-accent="magenta"]:not([data-theme="light"]) {
-    --rk-accent: #d70473;
+    --rk-accent: #d90a74;
     --rk-on-accent: #fbfcff;
   }
 }
 :root[data-accent="magenta"][data-theme="dark"] {
-  --rk-accent: #d70473;
+  --rk-accent: #d90a74;
   --rk-on-accent: #fbfcff;
 }
 @media (prefers-contrast: more) {

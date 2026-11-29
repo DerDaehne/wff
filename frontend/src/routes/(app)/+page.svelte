@@ -594,9 +594,11 @@
 		margin: 0;
 	}
 
+	/* Under a section title Rekta sets the space above (layout.md, "A
+	   section's space": the title stands space-l from what follows). */
 	.sub {
 		max-width: 60ch;
-		margin: var(--rk-space-xs) 0 var(--rk-space-m);
+		margin-bottom: var(--rk-space-m);
 		color: var(--rk-text-contrast-high);
 	}
 
