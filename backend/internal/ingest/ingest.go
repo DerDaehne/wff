@@ -1,6 +1,4 @@
-// Package ingest persists a parsed fitparse.Activity into activities/samples,
-// including the dedup check. No HTTP concerns here (see the upload endpoint
-// ticket).
+// Package ingest stores a parsed activity with its samples and laps, once per user and recording.
 package ingest
 
 import (
@@ -25,13 +23,7 @@ const (
 	maxStoreAttempts = 3
 )
 
-// ExternalUID derives a deterministic per-user dedup key from a FIT FileId.
-// Device-based (SerialNumber+TimeCreated) rather than a content hash: a
-// re-export of the same recording (e.g. a repeat Sigma Cloud export) is
-// guaranteed to carry the same SerialNumber+TimeCreated even if the encoded
-// bytes differ slightly, but is not guaranteed to hash identically.
-// Falls back to a content hash only when the device didn't set a serial
-// number at all (e.g. manually assembled files).
+// ExternalUID keys a recording by serial and creation time, which survive a re-export; else by content hash.
 func ExternalUID(fileID fitparse.FileID, rawContent []byte) string {
 	if fileID.SerialNumber != 0 {
 		return fmt.Sprintf("%d-%d", fileID.SerialNumber, fileID.TimeCreated.Unix())
@@ -40,15 +32,7 @@ func ExternalUID(fileID fitparse.FileID, rawContent []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// dedupeSamplesByTime drops any sample whose timestamp repeats an earlier
-// one in the same file, keeping the first occurrence.
-//
-// (activity_id, time) is the samples table's primary key, and CopyFrom has
-// no ON CONFLICT to fall back on the way a plain INSERT would — a single
-// repeated timestamp fails the whole batch (#700, a real device: two Record
-// messages both rounding to the same second around a pause/resume). Losing
-// one second of one field's worth of data to an admittedly arbitrary
-// first-wins rule is a fair trade against rejecting the entire ride.
+// dedupeSamplesByTime keeps each timestamp's first sample: one repeat would fail the whole COPY on the key.
 func dedupeSamplesByTime(samples []fitparse.Sample) []fitparse.Sample {
 	seen := make(map[time.Time]bool, len(samples))
 	out := make([]fitparse.Sample, 0, len(samples))
@@ -62,22 +46,14 @@ func dedupeSamplesByTime(samples []fitparse.Sample) []fitparse.Sample {
 	return out
 }
 
-// Store persists a parsed activity and its samples for userID in a single
-// transaction. Returns ErrDuplicateActivity if (userID, externalUID) already
-// exists; the caller decides how to surface that (e.g. HTTP 409).
-//
-// Concurrent inserts into a TimescaleDB hypertable that both need to create
-// the same new chunk can deadlock (SQLSTATE 40P01, confirmed via the #557
-// end-to-end regression run: two test processes uploading around the same
-// time reliably reproduced it). Deadlock is retried from scratch a few
-// times, per Postgres's own recommended handling of 40P01 — the transaction
-// did no partial work (it never committed), so a clean retry is safe.
+// Store saves the ride in one transaction; ErrDuplicateActivity means the user already has this recording.
 func Store(ctx context.Context, pool *pgxpool.Pool, userID int64, act *fitparse.Activity, externalUID string) (activityID int64, err error) {
 	for attempt := 1; attempt <= maxStoreAttempts; attempt++ {
 		activityID, err = storeOnce(ctx, pool, userID, act, externalUID)
 		if err == nil || errors.Is(err, ErrDuplicateActivity) {
 			return activityID, err
 		}
+		// Concurrent uploads can deadlock creating a hypertable chunk; the rolled-back attempt is safe to retry.
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != deadlockDetected {
 			return 0, err

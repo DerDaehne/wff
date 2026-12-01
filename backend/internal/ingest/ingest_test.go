@@ -1,9 +1,5 @@
 package ingest_test
 
-// Integration test against a real Postgres instance (migrations 000001-000004
-// applied). Skipped if DATABASE_URL is unset — see backend/README.md for the
-// scratch-cluster invocation (same pattern as internal/auth/e2e_test.go).
-
 import (
 	"context"
 	"errors"
@@ -59,10 +55,7 @@ func assertStoredRows(t *testing.T, pool *pgxpool.Pool, activityID int64, act *f
 	}
 }
 
-// A real device occasionally emits two Record messages that round to the
-// same second (pause/resume, lap boundary). Before #700 that blew up the
-// whole samples CopyFrom with a unique_violation on (activity_id, time),
-// rejecting the entire ride rather than losing one duplicate second.
+// Devices sometimes write two records in one second (pause, lap); one record is dropped, not the ride.
 func TestStoreDedupesSamplesWithDuplicateTimestamp(t *testing.T) {
 	pool := openTestPool(t)
 	userID := createTestUser(t, pool, "rider-a")
@@ -113,8 +106,6 @@ var indoorRides = []struct {
 	{"trainer without sub-sport, distance 0", fitfixture.HeartRateOnlyActivity(102, indoorStart.Add(time.Hour), 60, typedef.SubSportInvalid, true), nil},
 }
 
-// A ride on a trainer (#1954) is stored as indoor, with its sub-sport and
-// without a distance, even when the device wrote a distance of 0.
 func TestStoreSavesTrainerRideAsIndoorWithSubSportAndNoDistance(t *testing.T) {
 	pool := openTestPool(t)
 	userID := createTestUser(t, pool, "rider-a")
