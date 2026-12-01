@@ -10,7 +10,7 @@ func almostEqual(a, b, tolerance float64) bool {
 	return d <= tolerance
 }
 
-func TestBearingDegCardinalDirections(t *testing.T) {
+func TestBearingDegMatchesCardinalDirections(t *testing.T) {
 	cases := []struct {
 		name                   string
 		lat1, lon1, lat2, lon2 float64
@@ -31,7 +31,7 @@ func TestBearingDegCardinalDirections(t *testing.T) {
 	}
 }
 
-func TestHeadwindComponent(t *testing.T) {
+func TestHeadwindComponentProjectsWindOntoHeading(t *testing.T) {
 	bearing := 90.0 // heading due east
 	speed := 5.0
 

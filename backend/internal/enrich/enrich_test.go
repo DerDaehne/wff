@@ -10,58 +10,19 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
-	"time"
 
-	"github.com/DerDaehne/wff/internal/db"
 	"github.com/DerDaehne/wff/internal/enrich"
-	"github.com/DerDaehne/wff/internal/fitparse"
-	"github.com/DerDaehne/wff/internal/fitparse/fitfixture"
-	"github.com/DerDaehne/wff/internal/ingest"
 	"github.com/DerDaehne/wff/internal/openmeteo"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestActivityEnrichesAvailableBuckets(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
-	}
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer pool.Close()
+func TestActivityStoresAvailableWeatherOnceAcrossReruns(t *testing.T) {
+	pool := openTestPool(t)
+	activityID := storeOutdoorRide(t, pool)
+	client := fakeOpenMeteo(t, func() string { return availableWeather })
 
-	stamp := time.Now().UnixNano()
-	var userID int64
-	if err := pool.QueryRow(ctx,
-		`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
-		fmt.Sprintf("enrich-test-%d", stamp), "Enrich Test",
-	).Scan(&userID); err != nil {
-		t.Fatalf("insert test user: %v", err)
-	}
-
-	created := time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
-	raw := fitfixture.ValidActivity(uint32(stamp%1_000_000+1), created, 10) // ~10s of records, all within one UTC hour
-	act, err := fitparse.Parse(raw)
-	if err != nil {
-		t.Fatalf("fitparse.Parse: %v", err)
-	}
-	activityID, err := ingest.Store(ctx, pool, userID, act, ingest.ExternalUID(act.FileID, raw))
-	if err != nil {
-		t.Fatalf("ingest.Store: %v", err)
-	}
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"hourly":{"time":["2026-07-20T08:00"],"temperature_2m":[19.5],"wind_speed_10m":[4.0],"wind_direction_10m":[90],"precipitation":[0.2]}}`))
-	}))
-	defer server.Close()
-
-	client := openmeteo.New(server.URL)
-	result, err := enrich.Activity(ctx, pool, client, activityID)
+	result, err := enrich.Activity(context.Background(), pool, client, activityID)
 	if err != nil {
 		t.Fatalf("enrich.Activity: %v", err)
 	}
@@ -71,7 +32,7 @@ func TestActivityEnrichesAvailableBuckets(t *testing.T) {
 
 	var temp, windSpeed, windDir, precip float64
 	var headwind *float64
-	if err := pool.QueryRow(ctx,
+	if err := pool.QueryRow(context.Background(),
 		`SELECT temperature_celsius, wind_speed_mps, wind_direction_deg, precipitation_mm, headwind_mps
 		 FROM enrichment WHERE activity_id = $1`, activityID,
 	).Scan(&temp, &windSpeed, &windDir, &precip, &headwind); err != nil {
@@ -82,11 +43,11 @@ func TestActivityEnrichesAvailableBuckets(t *testing.T) {
 	}
 
 	// Re-run: must upsert, not duplicate.
-	if _, err := enrich.Activity(ctx, pool, client, activityID); err != nil {
+	if _, err := enrich.Activity(context.Background(), pool, client, activityID); err != nil {
 		t.Fatalf("second enrich.Activity: %v", err)
 	}
 	var rowCount int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM enrichment WHERE activity_id = $1`, activityID).Scan(&rowCount); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM enrichment WHERE activity_id = $1`, activityID).Scan(&rowCount); err != nil {
 		t.Fatalf("count enrichment rows: %v", err)
 	}
 	if rowCount != 1 {
@@ -95,44 +56,8 @@ func TestActivityEnrichesAvailableBuckets(t *testing.T) {
 }
 
 func TestActivityWithoutGPSIsSkipped(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
-	}
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer pool.Close()
-
-	stamp := time.Now().UnixNano()
-	var userID int64
-	if err := pool.QueryRow(ctx,
-		`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
-		fmt.Sprintf("enrich-indoor-%d", stamp), "Enrich Indoor Test",
-	).Scan(&userID); err != nil {
-		t.Fatalf("insert test user: %v", err)
-	}
-
-	// A trainer/indoor ride: manually insert an activity with samples that
-	// have no GPS at all (fitfixture always sets GPS on 2/3 of records, so
-	// build the activity row directly instead of going through the full
-	// ingest path).
-	var activityID int64
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO activities (user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds)
-		VALUES ($1, $2, 'cycling', now(), 600, 600) RETURNING id`,
-		userID, fmt.Sprintf("indoor-%d", stamp),
-	).Scan(&activityID); err != nil {
-		t.Fatalf("insert indoor activity: %v", err)
-	}
-	if _, err := pool.Exec(ctx,
-		`INSERT INTO samples (activity_id, time, power_watts, heart_rate) VALUES ($1, now(), 200, 140)`,
-		activityID,
-	); err != nil {
-		t.Fatalf("insert indoor sample: %v", err)
-	}
+	pool := openTestPool(t)
+	activityID := insertRideWithoutGPS(t, pool)
 
 	called := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -141,7 +66,7 @@ func TestActivityWithoutGPSIsSkipped(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := enrich.Activity(ctx, pool, openmeteo.New(server.URL), activityID)
+	result, err := enrich.Activity(context.Background(), pool, openmeteo.New(server.URL), activityID)
 	if err != nil {
 		t.Fatalf("enrich.Activity: %v", err)
 	}
@@ -151,4 +76,26 @@ func TestActivityWithoutGPSIsSkipped(t *testing.T) {
 	if called {
 		t.Fatalf("openmeteo was called for a GPS-less activity, should have been skipped entirely")
 	}
+}
+
+// insertRideWithoutGPS writes the rows directly, as every fixture file has GPS on two of three records.
+func insertRideWithoutGPS(t *testing.T, pool *pgxpool.Pool) int64 {
+	t.Helper()
+	ctx := context.Background()
+	userID := createTestUser(t, pool)
+	var activityID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO activities (user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds)
+		VALUES ($1, $2, 'cycling', now(), 600, 600) RETURNING id`,
+		userID, fmt.Sprintf("indoor-%d", userID),
+	).Scan(&activityID); err != nil {
+		t.Fatalf("insert indoor activity: %v", err)
+	}
+	if _, err := pool.Exec(ctx,
+		`INSERT INTO samples (activity_id, time, power_watts, heart_rate) VALUES ($1, now(), 200, 140)`,
+		activityID,
+	); err != nil {
+		t.Fatalf("insert indoor sample: %v", err)
+	}
+	return activityID
 }
