@@ -26,7 +26,7 @@ func TestARideShareLinkShowsStatsOnlyUntilRevoked(t *testing.T) {
 	fit := fitfixture.ValidActivity(626262, time.Date(2026, 7, 23, 8, 0, 0, 0, time.UTC), 10)
 	ride := &sharedRide{rideOfTwoRiders: uploadRideOfTwoRiders(t, "share", fit)}
 	runSteps(t, ride, []step[*sharedRide]{
-		{"no share exists yet", noShareExistsYet},
+		{"a ride starts unshared", rideStartsUnshared},
 		{"creating a share returns an active token", creatingAShareReturnsAToken},
 		{"the list marks the ride as shared", listMarksTheRideShared},
 		{"creating a share again returns the same token", creatingAShareAgainIsIdempotent},
@@ -38,7 +38,7 @@ func TestARideShareLinkShowsStatsOnlyUntilRevoked(t *testing.T) {
 	})
 }
 
-func noShareExistsYet(t *testing.T, ride *sharedRide) {
+func rideStartsUnshared(t *testing.T, ride *sharedRide) {
 	var s shareStatusDTO
 	json.Unmarshal([]byte(getBody(t, ride.owner, ride.url("/share"), http.StatusOK)), &s)
 	if s.Active {
