@@ -22,44 +22,46 @@ import (
 // Every third record omits GPS/altitude/temperature to exercise the
 // invalid-value handling path in fitparse.Parse.
 func ValidActivity(serialNumber uint32, timeCreated time.Time, numRecords int) []byte {
-	fileID := mesgdef.NewFileId(nil)
-	fileID.Type = typedef.FileActivity
-	fileID.Manufacturer = typedef.ManufacturerDevelopment
-	fileID.Product = 1
-	fileID.SerialNumber = serialNumber
-	fileID.TimeCreated = timeCreated
-
-	messages := []proto.Message{fileID.ToMesg(nil)}
-
+	messages := []proto.Message{fileIDMesg(serialNumber, timeCreated)}
 	for i := 0; i < numRecords; i++ {
-		rec := mesgdef.NewRecord(nil)
-		rec.Timestamp = timeCreated.Add(time.Duration(i) * time.Second)
-		rec.Power = uint16(150 + i%50)
-		rec.HeartRate = uint8(120 + i%30)
-		rec.Cadence = uint8(80 + i%10)
-		rec.Speed = uint16(5000 + uint16(i%1000)) // scaled: m/s * 1000
-		rec.Calories = uint16(i)
-		rec.GpsAccuracy = 3
-		rec.Resistance = 50
-		rec.LeftTorqueEffectiveness = 160                         // scaled /2: 80%
-		rec.RightTorqueEffectiveness = 164                        // scaled /2: 82%
-		rec.LeftPedalSmoothness = 40                              // scaled /2: 20%
-		rec.RightPedalSmoothness = 44                             // scaled /2: 22%
-		rec.CombinedPedalSmoothness = 60                          // scaled /2: 30%
-		rec.LeftRightBalance = typedef.LeftRightBalanceRight | 48 // right leg, 48%
-		rec.Grade = 250                                           // scaled /100: 2.5%
-
-		if i%3 != 0 {
-			rec.PositionLat = int32(500_000_000 + i)
-			rec.PositionLong = int32(100_000_000 + i)
-			rec.Altitude = uint16(6000 + i) // scaled: (raw/5)-500 meters
-			rec.Temperature = 18
-		}
-		messages = append(messages, rec.ToMesg(nil))
+		messages = append(messages, validRecord(timeCreated, i).ToMesg(nil))
 	}
+	messages = append(messages, validLaps(timeCreated)...)
 
 	endTime := timeCreated.Add(time.Duration(numRecords) * time.Second)
+	session := validSession(timeCreated, endTime, numRecords)
+	messages = append(messages, session.ToMesg(nil), activityMesg(endTime, session.TotalTimerTime))
+	return encode(messages)
+}
 
+func validRecord(timeCreated time.Time, i int) *mesgdef.Record {
+	rec := mesgdef.NewRecord(nil)
+	rec.Timestamp = timeCreated.Add(time.Duration(i) * time.Second)
+	rec.Power = uint16(150 + i%50)
+	rec.HeartRate = uint8(120 + i%30)
+	rec.Cadence = uint8(80 + i%10)
+	rec.Speed = uint16(5000 + uint16(i%1000)) // scaled: m/s * 1000
+	rec.Calories = uint16(i)
+	rec.GpsAccuracy = 3
+	rec.Resistance = 50
+	rec.LeftTorqueEffectiveness = 160                         // scaled /2: 80%
+	rec.RightTorqueEffectiveness = 164                        // scaled /2: 82%
+	rec.LeftPedalSmoothness = 40                              // scaled /2: 20%
+	rec.RightPedalSmoothness = 44                             // scaled /2: 22%
+	rec.CombinedPedalSmoothness = 60                          // scaled /2: 30%
+	rec.LeftRightBalance = typedef.LeftRightBalanceRight | 48 // right leg, 48%
+	rec.Grade = 250                                           // scaled /100: 2.5%
+
+	if i%3 != 0 {
+		rec.PositionLat = int32(500_000_000 + i)
+		rec.PositionLong = int32(100_000_000 + i)
+		rec.Altitude = uint16(6000 + i) // scaled: (raw/5)-500 meters
+		rec.Temperature = 18
+	}
+	return rec
+}
+
+func validLaps(timeCreated time.Time) []proto.Message {
 	lap1 := mesgdef.NewLap(nil)
 	lap1.Timestamp = timeCreated.Add(10 * time.Second)
 	lap1.StartTime = timeCreated
@@ -71,7 +73,6 @@ func ValidActivity(serialNumber uint32, timeCreated time.Time, numRecords int) [
 	lap1.MaxHeartRate = 150
 	lap1.AvgSpeed = 5000 // scaled /1000: 5 m/s
 	lap1.MaxSpeed = 6000 // scaled /1000: 6 m/s
-	messages = append(messages, lap1.ToMesg(nil))
 
 	// Fixed, not derived from numRecords: laps aren't cross-checked against
 	// sample count by the parser (out of scope for #589), so keeping their
@@ -81,8 +82,10 @@ func ValidActivity(serialNumber uint32, timeCreated time.Time, numRecords int) [
 	lap2.StartTime = timeCreated.Add(10 * time.Second)
 	lap2.Timestamp = lap2.StartTime.Add(20 * time.Second)
 	lap2.TotalElapsedTime = 20_000 // scaled /1000: 20s
-	messages = append(messages, lap2.ToMesg(nil))
+	return []proto.Message{lap1.ToMesg(nil), lap2.ToMesg(nil)}
+}
 
+func validSession(timeCreated, endTime time.Time, numRecords int) *mesgdef.Session {
 	session := mesgdef.NewSession(nil)
 	session.Timestamp = endTime
 	session.StartTime = timeCreated
@@ -113,21 +116,7 @@ func ValidActivity(serialNumber uint32, timeCreated time.Time, numRecords int) [
 	session.AvgRightPedalSmoothness = 46                               // scaled /2: 23%
 	session.AvgCombinedPedalSmoothness = 62                            // scaled /2: 31%
 	session.LeftRightBalance = typedef.LeftRightBalance100Right | 4700 // right leg, 47%
-	messages = append(messages, session.ToMesg(nil))
-
-	activityMesg := mesgdef.NewActivity(nil)
-	activityMesg.Timestamp = endTime
-	activityMesg.TotalTimerTime = session.TotalTimerTime
-	activityMesg.NumSessions = 1
-	activityMesg.Type = typedef.ActivityManual
-	messages = append(messages, activityMesg.ToMesg(nil))
-
-	var buf bytes.Buffer
-	enc := encoder.New(&buf)
-	if err := enc.Encode(&proto.FIT{Messages: messages}); err != nil {
-		panic("fitfixture: encode failed: " + err.Error())
-	}
-	return buf.Bytes()
+	return session
 }
 
 // HeartRateOnlyActivity builds a ride on a basic trainer (#1954): 1 Hz
@@ -136,14 +125,7 @@ func ValidActivity(serialNumber uint32, timeCreated time.Time, numRecords int) [
 // device that writes none) and, if zeroDistance, a total distance of 0 as
 // some devices write instead of leaving it out.
 func HeartRateOnlyActivity(serialNumber uint32, timeCreated time.Time, numRecords int, subSport typedef.SubSport, zeroDistance bool) []byte {
-	fileID := mesgdef.NewFileId(nil)
-	fileID.Type = typedef.FileActivity
-	fileID.Manufacturer = typedef.ManufacturerDevelopment
-	fileID.Product = 1
-	fileID.SerialNumber = serialNumber
-	fileID.TimeCreated = timeCreated
-
-	messages := []proto.Message{fileID.ToMesg(nil)}
+	messages := []proto.Message{fileIDMesg(serialNumber, timeCreated)}
 	for i := 0; i < numRecords; i++ {
 		rec := mesgdef.NewRecord(nil)
 		rec.Timestamp = timeCreated.Add(time.Duration(i) * time.Second)
@@ -164,21 +146,8 @@ func HeartRateOnlyActivity(serialNumber uint32, timeCreated time.Time, numRecord
 	}
 	session.AvgHeartRate = 137
 	session.MaxHeartRate = 149
-	messages = append(messages, session.ToMesg(nil))
-
-	activityMesg := mesgdef.NewActivity(nil)
-	activityMesg.Timestamp = endTime
-	activityMesg.TotalTimerTime = session.TotalTimerTime
-	activityMesg.NumSessions = 1
-	activityMesg.Type = typedef.ActivityManual
-	messages = append(messages, activityMesg.ToMesg(nil))
-
-	var buf bytes.Buffer
-	enc := encoder.New(&buf)
-	if err := enc.Encode(&proto.FIT{Messages: messages}); err != nil {
-		panic("fitfixture: encode failed: " + err.Error())
-	}
-	return buf.Bytes()
+	messages = append(messages, session.ToMesg(nil), activityMesg(endTime, session.TotalTimerTime))
+	return encode(messages)
 }
 
 // Truncate corrupts a valid FIT byte stream by cutting off its CRC trailer,
@@ -193,15 +162,7 @@ func Truncate(valid []byte) []byte {
 // pause/resume or lap boundary (#700). Every other record is one second
 // apart as usual.
 func DuplicateTimestampActivity(serialNumber uint32, timeCreated time.Time, numRecords int) []byte {
-	fileID := mesgdef.NewFileId(nil)
-	fileID.Type = typedef.FileActivity
-	fileID.Manufacturer = typedef.ManufacturerDevelopment
-	fileID.Product = 1
-	fileID.SerialNumber = serialNumber
-	fileID.TimeCreated = timeCreated
-
-	messages := []proto.Message{fileID.ToMesg(nil)}
-
+	messages := []proto.Message{fileIDMesg(serialNumber, timeCreated)}
 	for i := 0; i < numRecords; i++ {
 		offset := i
 		if i >= 2 {
@@ -217,7 +178,6 @@ func DuplicateTimestampActivity(serialNumber uint32, timeCreated time.Time, numR
 	}
 
 	endTime := timeCreated.Add(time.Duration(numRecords-2) * time.Second)
-
 	session := mesgdef.NewSession(nil)
 	session.Timestamp = endTime
 	session.StartTime = timeCreated
@@ -228,15 +188,30 @@ func DuplicateTimestampActivity(serialNumber uint32, timeCreated time.Time, numR
 	session.MaxPower = 300
 	session.AvgHeartRate = 140
 	session.MaxHeartRate = 175
-	messages = append(messages, session.ToMesg(nil))
+	messages = append(messages, session.ToMesg(nil), activityMesg(endTime, session.TotalTimerTime))
+	return encode(messages)
+}
 
-	activityMesg := mesgdef.NewActivity(nil)
-	activityMesg.Timestamp = endTime
-	activityMesg.TotalTimerTime = session.TotalTimerTime
-	activityMesg.NumSessions = 1
-	activityMesg.Type = typedef.ActivityManual
-	messages = append(messages, activityMesg.ToMesg(nil))
+func fileIDMesg(serialNumber uint32, timeCreated time.Time) proto.Message {
+	fileID := mesgdef.NewFileId(nil)
+	fileID.Type = typedef.FileActivity
+	fileID.Manufacturer = typedef.ManufacturerDevelopment
+	fileID.Product = 1
+	fileID.SerialNumber = serialNumber
+	fileID.TimeCreated = timeCreated
+	return fileID.ToMesg(nil)
+}
 
+func activityMesg(endTime time.Time, totalTimerTime uint32) proto.Message {
+	activity := mesgdef.NewActivity(nil)
+	activity.Timestamp = endTime
+	activity.TotalTimerTime = totalTimerTime
+	activity.NumSessions = 1
+	activity.Type = typedef.ActivityManual
+	return activity.ToMesg(nil)
+}
+
+func encode(messages []proto.Message) []byte {
 	var buf bytes.Buffer
 	enc := encoder.New(&buf)
 	if err := enc.Encode(&proto.FIT{Messages: messages}); err != nil {
