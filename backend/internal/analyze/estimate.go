@@ -31,7 +31,7 @@ type Estimates struct {
 	LTHRBpm  *Estimate `json:"lthr_bpm"`
 }
 
-// ponytail: rescans 90 days of samples per call, right after any edit; cache in a column if it slows.
+// ponytail: rescans 90 days of samples per call, so edited or deleted rides count at once; cache if slow.
 func EstimateThresholds(ctx context.Context, pool *pgxpool.Pool, userID int64) (Estimates, error) {
 	rides, err := recentEstimateRides(ctx, pool, userID)
 	if err != nil {
@@ -140,7 +140,7 @@ func bestWindowAverage(values []*float64, times []time.Time, window time.Duratio
 	return bestSpanAverage(weighted, elapsed, window.Seconds())
 }
 
-// weightedPrefixSums are running sums of value*seconds and seconds; false once a reading is missing.
+// weightedPrefixSums sums value*seconds and seconds per sample; false if a reading in counted time is missing.
 func weightedPrefixSums(values []*float64, times []time.Time) (weighted, elapsed []float64, unbroken bool) {
 	n := len(values)
 	weighted = make([]float64, n)

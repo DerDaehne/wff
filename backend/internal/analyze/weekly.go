@@ -19,7 +19,7 @@ type Week struct {
 	ElevationGainMeters float64 `json:"elevation_gain_meters"`
 	// TSS is the week's load, what a trainer week is measured by besides its time.
 	TSS float64 `json:"tss"`
-	// AvgSpeedKmh: outdoor km over outdoor time, not a ride mean; nil indoors, as 0 would read as standing.
+	// AvgSpeedKmh: all km over outdoor time, not a ride mean; nil without outdoor time, as 0 reads as standing.
 	AvgSpeedKmh *float64 `json:"avg_speed_kmh"`
 }
 
