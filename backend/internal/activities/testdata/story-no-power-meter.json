@@ -1,0 +1,155 @@
+{
+  "title": "Ausfahrt",
+  "subtitle": "Montag, 22. Juni · 18:00",
+  "stats": [
+    {
+      "value": "14,0",
+      "unit": "km",
+      "label": "Distanz"
+    },
+    {
+      "value": "33",
+      "unit": "min",
+      "label": "Dauer"
+    },
+    {
+      "value": "25,2",
+      "unit": "km/h",
+      "label": "⌀ Tempo"
+    }
+  ],
+  "detail_stats": [
+    {
+      "value": "14,0",
+      "unit": "km",
+      "label": "Distanz"
+    },
+    {
+      "value": "33",
+      "unit": "min",
+      "label": "Dauer"
+    },
+    {
+      "value": "25,2",
+      "unit": "km/h",
+      "label": "⌀ Tempo"
+    },
+    {
+      "value": "1,5",
+      "unit": "%",
+      "label": "Abfall 2. Hälfte"
+    }
+  ],
+  "statements": [
+    {
+      "text": "Du bist im Schnitt 25,2 km/h gefahren. Wie anstrengend das für dich war, sagt das Tempo allerdings nicht: Wind, Steigung, Untergrund und Rad zählen genauso mit.",
+      "metric": "⌀ 25,2 km/h · 14,0 km",
+      "metrics": [
+        {
+          "value": "25,2",
+          "unit": "km/h",
+          "label": "⌀ Tempo"
+        },
+        {
+          "value": "14,0",
+          "unit": "km",
+          "label": "Distanz"
+        }
+      ],
+      "kind": "pace"
+    },
+    {
+      "text": "Du hast diese Fahrt bis zum Schluss gleichmäßig durchgezogen — dein Puls ist gegen Ende nicht davongelaufen. Das ist das Zeichen einer belastbaren Grundlage.",
+      "metric": "1,5 % Abfall in der zweiten Hälfte · aus Tempo und Puls",
+      "metrics": [
+        {
+          "value": "1,5",
+          "unit": "%",
+          "label": "Abfall in der 2. Hälfte"
+        }
+      ],
+      "kind": "endurance"
+    },
+    {
+      "text": "Den größten Teil der Fahrt lag dein Puls im Bereich „Grundlage\". Der Bereich, in dem Ausdauer wächst. Du kannst in ganzen Sätzen reden und stundenlang so weiterfahren.",
+      "metric": "33 min davon · 33 min Puls aufgezeichnet",
+      "metrics": [
+        {
+          "value": "33 min",
+          "unit": "",
+          "label": "Grundlage"
+        },
+        {
+          "value": "33 min",
+          "unit": "",
+          "label": "Insgesamt aufgezeichnet"
+        }
+      ],
+      "kind": "zones"
+    },
+    {
+      "text": "Wie anstrengend diese Fahrt für dich war, kann die App noch nicht einordnen — dafür fehlt dein FTP-Wert (Leistung) oder deine Schwellen-Herzfrequenz im Profil.",
+      "kind": "hint_profile"
+    }
+  ],
+  "zones": {
+    "zones": [
+      {
+        "key": "recovery",
+        "name": "Ganz locker",
+        "meaning": "Erholung. Hier passiert kein Trainingsreiz — und genau das ist der Zweck: du könntest mühelos nebenher reden.",
+        "seconds": 0,
+        "share": 0
+      },
+      {
+        "key": "endurance",
+        "name": "Grundlage",
+        "meaning": "Der Bereich, in dem Ausdauer wächst. Du kannst in ganzen Sätzen reden und stundenlang so weiterfahren.",
+        "seconds": 1999,
+        "share": 1
+      },
+      {
+        "key": "tempo",
+        "name": "Zügig",
+        "meaning": "Fühlt sich nach Training an und ist doch der teuerste Kompromiss: zu hart, um sich zu erholen, zu leicht für einen echten Reiz.",
+        "seconds": 0,
+        "share": 0
+      },
+      {
+        "key": "threshold",
+        "name": "Schwelle",
+        "meaning": "Knapp an der Grenze, die du etwa eine Stunde halten kannst. Reden geht nur noch in Wortfetzen.",
+        "seconds": 0,
+        "share": 0
+      },
+      {
+        "key": "vo2",
+        "name": "Ganz hart",
+        "meaning": "Über deiner Schwelle. Nur in kurzen Intervallen haltbar, und danach brauchst du echte Erholung.",
+        "seconds": 0,
+        "share": 0
+      }
+    ],
+    "total_seconds": 1999,
+    "statements": [
+      {
+        "text": "Den größten Teil der Fahrt lag dein Puls im Bereich „Grundlage\". Der Bereich, in dem Ausdauer wächst. Du kannst in ganzen Sätzen reden und stundenlang so weiterfahren.",
+        "metric": "33 min davon · 33 min Puls aufgezeichnet",
+        "metrics": [
+          {
+            "value": "33 min",
+            "unit": "",
+            "label": "Grundlage"
+          },
+          {
+            "value": "33 min",
+            "unit": "",
+            "label": "Insgesamt aufgezeichnet"
+          }
+        ],
+        "kind": "zones"
+      }
+    ],
+    "assumed": true
+  }
+}

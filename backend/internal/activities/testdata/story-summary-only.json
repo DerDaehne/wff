@@ -1,0 +1,90 @@
+{
+  "title": "Ausfahrt",
+  "subtitle": "Donnerstag, 25. Juni · 17:30",
+  "stats": [
+    {
+      "value": "12,0",
+      "unit": "km",
+      "label": "Distanz"
+    },
+    {
+      "value": "30",
+      "unit": "min",
+      "label": "Dauer"
+    },
+    {
+      "value": "60",
+      "unit": "hm",
+      "label": "Anstieg"
+    }
+  ],
+  "detail_stats": [
+    {
+      "value": "12,0",
+      "unit": "km",
+      "label": "Distanz"
+    },
+    {
+      "value": "30",
+      "unit": "min",
+      "label": "Dauer"
+    },
+    {
+      "value": "24,7",
+      "unit": "km/h",
+      "label": "⌀ Tempo"
+    },
+    {
+      "value": "60",
+      "unit": "hm",
+      "label": "Anstieg"
+    }
+  ],
+  "statements": [
+    {
+      "text": "Du bist im Schnitt 24,7 km/h gefahren. Wie anstrengend das für dich war, sagt das Tempo allerdings nicht: Wind, Steigung, Untergrund und Rad zählen genauso mit.",
+      "metric": "⌀ 24,7 km/h · 12,0 km",
+      "metrics": [
+        {
+          "value": "24,7",
+          "unit": "km/h",
+          "label": "⌀ Tempo"
+        },
+        {
+          "value": "12,0",
+          "unit": "km",
+          "label": "Distanz"
+        }
+      ],
+      "kind": "pace"
+    },
+    {
+      "text": "Im Schnitt hattest du Gegenwind — der kostet Tempo bei gleicher Anstrengung, deine Geschwindigkeit sagt an so einem Tag weniger über deine Form aus.",
+      "metric": "⌀ 3,2 m/s Gegenwind",
+      "metrics": [
+        {
+          "value": "3,2",
+          "unit": "m/s",
+          "label": "Gegenwind"
+        }
+      ],
+      "kind": "context"
+    },
+    {
+      "text": "Es war kalt. In der Kälte kommt der Kreislauf langsamer in Gang, der Puls bleibt am Anfang oft niedriger als die Anstrengung.",
+      "metric": "⌀ 4 °C",
+      "metrics": [
+        {
+          "value": "4",
+          "unit": "°C",
+          "label": "Temperatur"
+        }
+      ],
+      "kind": "context"
+    },
+    {
+      "text": "Wie anstrengend diese Fahrt für dich war, kann die App noch nicht einordnen — dafür fehlt dein FTP-Wert (Leistung) oder deine Schwellen-Herzfrequenz im Profil.",
+      "kind": "hint_profile"
+    }
+  ]
+}

@@ -1,0 +1,312 @@
+{
+  "title": "Grundlagenfahrt",
+  "subtitle": "Samstag, 20. Juni · 08:00",
+  "stats": [
+    {
+      "value": "30,0",
+      "unit": "km",
+      "label": "Distanz"
+    },
+    {
+      "value": "1:01",
+      "unit": "h",
+      "label": "Dauer"
+    },
+    {
+      "value": "126",
+      "unit": "hm",
+      "label": "Anstieg"
+    }
+  ],
+  "detail_stats": [
+    {
+      "value": "30,0",
+      "unit": "km",
+      "label": "Distanz"
+    },
+    {
+      "value": "1:01",
+      "unit": "h",
+      "label": "Dauer"
+    },
+    {
+      "value": "30,9",
+      "unit": "km/h",
+      "label": "⌀ Tempo"
+    },
+    {
+      "value": "137",
+      "unit": "bpm",
+      "label": "⌀ Puls"
+    },
+    {
+      "value": "51",
+      "unit": "",
+      "label": "Belastung"
+    },
+    {
+      "value": "126",
+      "unit": "hm",
+      "label": "Anstieg"
+    },
+    {
+      "value": "2,1",
+      "unit": "%",
+      "label": "Abfall 2. Hälfte"
+    },
+    {
+      "value": "0,73",
+      "unit": "",
+      "label": "Intensität (IF)"
+    },
+    {
+      "value": "100",
+      "unit": "%",
+      "label": "Gegenwind"
+    }
+  ],
+  "gauge": {
+    "percent": 73,
+    "label": "73 % Intensität",
+    "caption": "aus deiner Leistung"
+  },
+  "statements": [
+    {
+      "text": "Ein gleichmäßiges, gut haltbares Tempo — die Intensität, in der Ausdauer aufgebaut wird.",
+      "metric": "Intensität (IF) 0,73 · aus deiner Leistung",
+      "metrics": [
+        {
+          "value": "0,73",
+          "unit": "",
+          "label": "Intensität (IF)"
+        }
+      ],
+      "kind": "effort"
+    },
+    {
+      "text": "Ein solider Trainingsreiz, den du über Nacht wegsteckst.",
+      "metric": "Belastung (TSS) 51",
+      "metrics": [
+        {
+          "value": "51",
+          "unit": "",
+          "label": "Belastung (TSS)"
+        }
+      ],
+      "kind": "load"
+    },
+    {
+      "text": "Du bist im Schnitt 30,9 km/h gefahren. Das ist schneller als auf deinen letzten Fahrten.",
+      "metric": "⌀ 30,9 km/h · 30,0 km",
+      "metrics": [
+        {
+          "value": "30,9",
+          "unit": "km/h",
+          "label": "⌀ Tempo"
+        },
+        {
+          "value": "30,0",
+          "unit": "km",
+          "label": "Distanz"
+        }
+      ],
+      "kind": "pace"
+    },
+    {
+      "text": "Dein längster Anstieg ging über 2,6 km bei 4,8 % Steigung. Du bist ihn mit 1454 Höhenmetern pro Stunde hochgefahren — diese Kletterrate kannst du direkt mit anderen Fahrten vergleichen, ganz ohne Messgeräte am Rad.",
+      "metric": "1454 hm/h · 126 Höhenmeter · 5 min",
+      "metrics": [
+        {
+          "value": "2,6",
+          "unit": "km",
+          "label": "Distanz"
+        },
+        {
+          "value": "4,8",
+          "unit": "%",
+          "label": "Steigung"
+        },
+        {
+          "value": "5",
+          "unit": "min",
+          "label": "Dauer"
+        },
+        {
+          "value": "1454",
+          "unit": "hm/h",
+          "label": "Kletterrate"
+        },
+        {
+          "value": "126",
+          "unit": "Höhenmeter",
+          "label": ""
+        }
+      ],
+      "kind": "climb"
+    },
+    {
+      "text": "Du hast diese Fahrt bis zum Schluss gleichmäßig durchgezogen — dein Puls ist gegen Ende nicht davongelaufen. Das ist das Zeichen einer belastbaren Grundlage.",
+      "metric": "2,1 % Abfall in der zweiten Hälfte · aus Leistung und Puls",
+      "metrics": [
+        {
+          "value": "2,1",
+          "unit": "%",
+          "label": "Abfall in der 2. Hälfte"
+        }
+      ],
+      "kind": "endurance"
+    },
+    {
+      "text": "Diese Fahrt hat dich etwa 485 Kilokalorien gekostet. Das ist eine Schätzung aus deinem Puls, nicht eine Messung — je nach Tagesform liegt der echte Wert gut ein Fünftel darüber oder darunter.",
+      "metric": "aus Puls, Gewicht und Alter (41) · Formel nach Keytel",
+      "metrics": [
+        {
+          "value": "485",
+          "unit": "kcal",
+          "label": ""
+        }
+      ],
+      "kind": "calories"
+    },
+    {
+      "text": "Den größten Teil der Fahrt lag dein Puls im Bereich „Grundlage\". Der Bereich, in dem Ausdauer wächst. Du kannst in ganzen Sätzen reden und stundenlang so weiterfahren.",
+      "metric": "58 min davon · 58 min Puls aufgezeichnet",
+      "metrics": [
+        {
+          "value": "58 min",
+          "unit": "",
+          "label": "Grundlage"
+        },
+        {
+          "value": "58 min",
+          "unit": "",
+          "label": "Insgesamt aufgezeichnet"
+        }
+      ],
+      "kind": "zones"
+    },
+    {
+      "text": "Auf 100 % der Strecke ging es gegen den Wind — und der Gegenwind lag überwiegend in den Anstiegen. Diese Kombination ist die härteste, die eine Runde zu bieten hat.",
+      "metric": "⌀ 5,0 m/s Wind aus Norden · 100 % gegen, 0 % mit",
+      "metrics": [
+        {
+          "value": "5,0",
+          "unit": "m/s",
+          "label": "⌀ Wind aus Norden"
+        },
+        {
+          "value": "100",
+          "unit": "%",
+          "label": "Gegenwind"
+        },
+        {
+          "value": "0",
+          "unit": "%",
+          "label": "Rückenwind"
+        }
+      ],
+      "kind": "context"
+    },
+    {
+      "text": "Es war heiß. Bei Hitze arbeitet der Kreislauf zusätzlich gegen die Wärme — der Puls liegt höher als sonst bei gleichem Tempo.",
+      "metric": "⌀ 28 °C",
+      "metrics": [
+        {
+          "value": "28",
+          "unit": "°C",
+          "label": "Temperatur"
+        }
+      ],
+      "kind": "context"
+    },
+    {
+      "text": "Das liegt im Rahmen deiner üblichen Fahrten.",
+      "metric": "Belastung sonst im Mittel 55",
+      "metrics": [
+        {
+          "value": "55",
+          "unit": "",
+          "label": "Sonst im Mittel"
+        }
+      ],
+      "kind": "comparison"
+    },
+    {
+      "text": "Das war deine bisher längste Fahrt — 2,0 km mehr als deine bisherige weiteste.",
+      "metric": "30,0 km · bisher 28,0 km",
+      "metrics": [
+        {
+          "value": "30,0",
+          "unit": "km",
+          "label": "Neuer Rekord"
+        },
+        {
+          "value": "28,0",
+          "unit": "km",
+          "label": "Bisher"
+        }
+      ],
+      "kind": "milestone"
+    }
+  ],
+  "zones": {
+    "zones": [
+      {
+        "key": "recovery",
+        "name": "Ganz locker",
+        "meaning": "Erholung. Hier passiert kein Trainingsreiz — und genau das ist der Zweck: du könntest mühelos nebenher reden.",
+        "seconds": 0,
+        "share": 0
+      },
+      {
+        "key": "endurance",
+        "name": "Grundlage",
+        "meaning": "Der Bereich, in dem Ausdauer wächst. Du kannst in ganzen Sätzen reden und stundenlang so weiterfahren.",
+        "seconds": 3498,
+        "share": 1
+      },
+      {
+        "key": "tempo",
+        "name": "Zügig",
+        "meaning": "Fühlt sich nach Training an und ist doch der teuerste Kompromiss: zu hart, um sich zu erholen, zu leicht für einen echten Reiz.",
+        "seconds": 0,
+        "share": 0
+      },
+      {
+        "key": "threshold",
+        "name": "Schwelle",
+        "meaning": "Knapp an der Grenze, die du etwa eine Stunde halten kannst. Reden geht nur noch in Wortfetzen.",
+        "seconds": 0,
+        "share": 0
+      },
+      {
+        "key": "vo2",
+        "name": "Ganz hart",
+        "meaning": "Über deiner Schwelle. Nur in kurzen Intervallen haltbar, und danach brauchst du echte Erholung.",
+        "seconds": 0,
+        "share": 0
+      }
+    ],
+    "total_seconds": 3498,
+    "statements": [
+      {
+        "text": "Den größten Teil der Fahrt lag dein Puls im Bereich „Grundlage\". Der Bereich, in dem Ausdauer wächst. Du kannst in ganzen Sätzen reden und stundenlang so weiterfahren.",
+        "metric": "58 min davon · 58 min Puls aufgezeichnet",
+        "metrics": [
+          {
+            "value": "58 min",
+            "unit": "",
+            "label": "Grundlage"
+          },
+          {
+            "value": "58 min",
+            "unit": "",
+            "label": "Insgesamt aufgezeichnet"
+          }
+        ],
+        "kind": "zones"
+      }
+    ],
+    "assumed": true
+  }
+}
