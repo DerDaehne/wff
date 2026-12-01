@@ -12,9 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
-// Migrate applies all pending migrations from fsys (an embed.FS containing a
-// "migrations" directory) to pool. Safe to call on every startup — a no-op
-// once the schema is already current.
+// Migrate applies the pending migrations in fsys's "migrations" directory; with none pending it does nothing.
 func Migrate(pool *pgxpool.Pool, fsys embed.FS) error {
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer sqlDB.Close() // does not close pool, see jackc/pgx/v5/stdlib docs

@@ -1,3 +1,4 @@
+// Package db opens the Postgres pool and applies the embedded schema migrations.
 package db
 
 import (
