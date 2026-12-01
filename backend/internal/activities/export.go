@@ -2,8 +2,10 @@ package activities
 
 import (
 	"archive/zip"
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strconv"
@@ -88,19 +90,36 @@ type exportActivity struct {
 func (h *Handlers) meExport(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 
+	username, settings, err := h.exportProfile(r.Context(), userID)
+	if err != nil {
+		http.Error(w, "could not load profile", http.StatusInternalServerError)
+		return
+	}
+	activities, err := h.exportActivities(r.Context(), userID)
+	if err != nil {
+		http.Error(w, "could not load activities", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="wff-export-%s.zip"`, username))
+	writeExportZip(w, settings, activities)
+}
+
+func (h *Handlers) exportProfile(ctx context.Context, userID int64) (string, exportSettings, error) {
 	var username string
 	var settings exportSettings
-	if err := h.pool.QueryRow(r.Context(), `
+	err := h.pool.QueryRow(ctx, `
 		SELECT username, ftp_watts, lthr_bpm, weight_kg, primary_metric, birth_year, sex
 		FROM users WHERE id = $1`, userID,
 	).Scan(&username, &settings.FTPWatts, &settings.LTHRBpm, &settings.WeightKg,
 		&settings.PrimaryMetric, &settings.BirthYear, &settings.Sex,
-	); err != nil {
-		http.Error(w, "could not load profile", http.StatusInternalServerError)
-		return
-	}
+	)
+	return username, settings, err
+}
 
-	rows, err := h.pool.Query(r.Context(), `
+func (h *Handlers) exportActivities(ctx context.Context, userID int64) ([]exportActivity, error) {
+	rows, err := h.pool.Query(ctx, `
 		SELECT id, external_uid, sport, started_at, elapsed_seconds, moving_seconds,
 		       distance_meters, elevation_gain_meters, avg_power_watts, max_power_watts,
 		       normalized_power_watts, avg_heart_rate, max_heart_rate, avg_cadence, max_cadence,
@@ -109,8 +128,7 @@ func (h *Handlers) meExport(w http.ResponseWriter, r *http.Request) {
 		userID,
 	)
 	if err != nil {
-		http.Error(w, "could not load activities", http.StatusInternalServerError)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 
@@ -122,19 +140,14 @@ func (h *Handlers) meExport(w http.ResponseWriter, r *http.Request) {
 			&a.NormalizedPowerWatts, &a.AvgHeartRate, &a.MaxHeartRate, &a.AvgCadence, &a.MaxCadence,
 			&a.IntensityFactor, &a.TrainingStressScore, &a.rawFilePath,
 		); err != nil {
-			http.Error(w, "could not load activities", http.StatusInternalServerError)
-			return
+			return nil, err
 		}
 		activities = append(activities, a)
 	}
-	if err := rows.Err(); err != nil {
-		http.Error(w, "could not load activities", http.StatusInternalServerError)
-		return
-	}
+	return activities, rows.Err()
+}
 
-	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="wff-export-%s.zip"`, username))
-
+func writeExportZip(w io.Writer, settings exportSettings, activities []exportActivity) {
 	zw := zip.NewWriter(w)
 	defer zw.Close()
 
@@ -145,16 +158,20 @@ func (h *Handlers) meExport(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(f).Encode(activities)
 	}
 	for _, a := range activities {
-		if a.rawFilePath == nil {
-			continue
-		}
-		raw, err := os.ReadFile(*a.rawFilePath)
-		if err != nil {
-			continue // best-effort: a file missing on disk must not sink the whole export
-		}
-		name := fmt.Sprintf("fahrten/%s-%d.fit", a.StartedAt.Format("2006-01-02"), a.ID)
-		if f, err := zw.Create(name); err == nil {
-			f.Write(raw)
-		}
+		addRawFile(zw, a)
+	}
+}
+
+func addRawFile(zw *zip.Writer, a exportActivity) {
+	if a.rawFilePath == nil {
+		return
+	}
+	raw, err := os.ReadFile(*a.rawFilePath)
+	if err != nil {
+		return // best-effort: a file missing on disk must not sink the whole export
+	}
+	name := fmt.Sprintf("fahrten/%s-%d.fit", a.StartedAt.Format("2006-01-02"), a.ID)
+	if f, err := zw.Create(name); err == nil {
+		f.Write(raw)
 	}
 }

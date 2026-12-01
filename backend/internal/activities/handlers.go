@@ -78,13 +78,49 @@ func (h *Handlers) story(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var (
-		facts                     analyze.RideFacts
-		normalizedPower, avgPower *float64
-		lthrBpm                   *int
-		ownerID                   int64
-	)
-	err = h.pool.QueryRow(r.Context(), `
+	ride, err := h.loadRideForStory(r.Context(), activityID)
+	if err != nil || ride.ownerID != userID {
+		// Same 404 for "not yours" and "doesn't exist" — see samples().
+		http.Error(w, "activity not found", http.StatusNotFound)
+		return
+	}
+	h.addWeather(r.Context(), &ride)
+	for _, step := range rideStorySteps {
+		if err := step.add(h, r.Context(), &ride); err != nil {
+			http.Error(w, step.failure, http.StatusInternalServerError)
+			return
+		}
+	}
+
+	writeActivitiesJSON(w, analyze.RideStory(ride.facts))
+}
+
+// rideForStory is a ride's analyze.RideFacts plus what the story steps need to fill in the rest.
+type rideForStory struct {
+	activityID, ownerID       int64
+	facts                     analyze.RideFacts
+	normalizedPower, avgPower *float64
+	lthrBpm                   *int
+	observedMax               *analyze.ObservedMaxHR
+}
+
+// rideStorySteps run in order after the ride itself is loaded; each failure answers 500 with its own text.
+var rideStorySteps = []struct {
+	add     func(*Handlers, context.Context, *rideForStory) error
+	failure string
+}{
+	{(*Handlers).addPriorRides, "could not load ride history"},
+	{(*Handlers).addCourse, "could not load ride course"},
+	{(*Handlers).addMilestones, "could not load ride history"},
+	{(*Handlers).addEndurance, "could not evaluate endurance"},
+	{(*Handlers).addObservedMax, "could not load observed maximum heart rate"},
+	{(*Handlers).addZones, "could not compute heart-rate zones"},
+}
+
+func (h *Handlers) loadRideForStory(ctx context.Context, activityID int64) (rideForStory, error) {
+	ride := rideForStory{activityID: activityID}
+	f := &ride.facts
+	err := h.pool.QueryRow(ctx, `
 		SELECT a.user_id, a.started_at, a.elapsed_seconds, a.moving_seconds, a.distance_meters,
 		       a.elevation_gain_meters, a.intensity_factor, a.training_stress_score, a.normalized_power_watts,
 		       a.avg_power_watts, u.weight_kg, coalesce(u.primary_metric, ''), u.lthr_bpm,
@@ -92,105 +128,97 @@ func (h *Handlers) story(w http.ResponseWriter, r *http.Request) {
 		FROM activities a JOIN users u ON u.id = a.user_id
 		WHERE a.id = $1`,
 		activityID,
-	).Scan(&ownerID, &facts.StartedAt, &facts.ElapsedSeconds, &facts.MovingSeconds, &facts.DistanceMeters,
-		&facts.ElevationGainMeters, &facts.IntensityFactor, &facts.TSS, &normalizedPower,
-		&avgPower, &facts.WeightKg, &facts.PrimaryMetric, &lthrBpm,
-		&facts.AvgHeartRate, &facts.BirthYear, &facts.Sex, &facts.Indoor, &facts.LoadAssumed)
-	if err != nil || ownerID != userID {
-		// Same 404 for "not yours" and "doesn't exist" — see samples().
-		http.Error(w, "activity not found", http.StatusNotFound)
-		return
-	}
-	facts.FromPower = normalizedPower != nil
+	).Scan(&ride.ownerID, &f.StartedAt, &f.ElapsedSeconds, &f.MovingSeconds, &f.DistanceMeters,
+		&f.ElevationGainMeters, &f.IntensityFactor, &f.TSS, &ride.normalizedPower,
+		&ride.avgPower, &f.WeightKg, &f.PrimaryMetric, &ride.lthrBpm,
+		&f.AvgHeartRate, &f.BirthYear, &f.Sex, &f.Indoor, &f.LoadAssumed)
+	f.FromPower = ride.normalizedPower != nil
+	return ride, err
+}
 
-	// Weather is best-effort context: a ride that was never enriched (or has
-	// no GPS) simply gets no wind/temperature statement.
-	_ = h.pool.QueryRow(r.Context(), `
+// addWeather is best-effort context: a ride that was never enriched (or has
+// no GPS) simply gets no wind/temperature statement.
+func (h *Handlers) addWeather(ctx context.Context, ride *rideForStory) {
+	_ = h.pool.QueryRow(ctx, `
 		SELECT avg(headwind_mps), avg(temperature_celsius)
 		FROM enrichment WHERE activity_id = $1`,
-		activityID,
-	).Scan(&facts.HeadwindMps, &facts.TemperatureCelsius)
+		ride.activityID,
+	).Scan(&ride.facts.HeadwindMps, &ride.facts.TemperatureCelsius)
+}
 
-	// Earlier rides only: including this ride (or later ones) in its own
-	// baseline would flatten exactly the difference the comparison shows.
-	// Average speed comes along as the baseline for riders with neither power
-	// nor heart rate, where TSS is always NULL (#606).
-	// ponytail: last 30 rides is plenty for a median; widen if the baseline
-	// ever needs to be season-aware.
-	rows, err := h.pool.Query(r.Context(), `
+// addPriorRides loads the baselines the comparison statements measure against.
+// Earlier rides only: including this ride (or later ones) in its own
+// baseline would flatten exactly the difference the comparison shows.
+// Average speed comes along as the baseline for riders with neither power
+// nor heart rate, where TSS is always NULL (#606).
+// ponytail: last 30 rides is plenty for a median; widen if the baseline
+// ever needs to be season-aware.
+func (h *Handlers) addPriorRides(ctx context.Context, ride *rideForStory) error {
+	rows, err := h.pool.Query(ctx, `
 		SELECT training_stress_score,
 		       CASE WHEN NOT indoor AND moving_seconds > 0 AND distance_meters > 0
 		            THEN distance_meters / moving_seconds * 3.6 END
 		FROM activities
 		WHERE user_id = $1 AND started_at < $2
 		ORDER BY started_at DESC LIMIT 30`,
-		userID, facts.StartedAt,
+		ride.ownerID, ride.facts.StartedAt,
 	)
 	if err != nil {
-		http.Error(w, "could not load ride history", http.StatusInternalServerError)
-		return
+		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var tss, speedKmh *float64
 		if err := rows.Scan(&tss, &speedKmh); err != nil {
-			http.Error(w, "could not load ride history", http.StatusInternalServerError)
-			return
+			return err
 		}
 		if tss != nil {
-			facts.PriorTSS = append(facts.PriorTSS, *tss)
+			ride.facts.PriorTSS = append(ride.facts.PriorTSS, *tss)
 		}
 		if speedKmh != nil {
-			facts.PriorSpeedsKmh = append(facts.PriorSpeedsKmh, *speedKmh)
+			ride.facts.PriorSpeedsKmh = append(ride.facts.PriorSpeedsKmh, *speedKmh)
 		}
 	}
-	if err := rows.Err(); err != nil {
-		http.Error(w, "could not load ride history", http.StatusInternalServerError)
-		return
-	}
+	return rows.Err()
+}
 
-	course, err := h.courseStats(r.Context(), activityID)
-	if err != nil {
-		http.Error(w, "could not load ride course", http.StatusInternalServerError)
-		return
-	}
-	facts.Course = course
+func (h *Handlers) addCourse(ctx context.Context, ride *rideForStory) error {
+	course, err := h.courseStats(ctx, ride.activityID)
+	ride.facts.Course = course
+	return err
+}
 
-	// Personal records, own history only (#636).
-	facts.Milestones, err = analyze.PriorBests(r.Context(), h.pool, userID, facts.StartedAt)
-	if err != nil {
-		http.Error(w, "could not load ride history", http.StatusInternalServerError)
-		return
-	}
+// addMilestones loads the personal records, own history only (#636).
+func (h *Handlers) addMilestones(ctx context.Context, ride *rideForStory) error {
+	var err error
+	ride.facts.Milestones, err = analyze.PriorBests(ctx, h.pool, ride.ownerID, ride.facts.StartedAt)
+	return err
+}
 
-	// Endurance quality needs heart rate plus either power or speed, and only
-	// says something on a steady aerobic ride — analyze decides that, this
-	// just supplies the samples and the two steadiness inputs.
-	endurance, err := h.enduranceOf(r.Context(), activityID, facts.IntensityFactor, avgPower, normalizedPower)
-	if err != nil {
-		http.Error(w, "could not evaluate endurance", http.StatusInternalServerError)
-		return
-	}
-	facts.Endurance = endurance
+// addEndurance: endurance quality needs heart rate plus either power or
+// speed, and only says something on a steady aerobic ride — analyze decides
+// that, this just supplies the samples and the two steadiness inputs.
+func (h *Handlers) addEndurance(ctx context.Context, ride *rideForStory) error {
+	endurance, err := h.enduranceOf(ctx, ride.activityID, ride.facts.IntensityFactor, ride.avgPower, ride.normalizedPower)
+	ride.facts.Endurance = endurance
+	return err
+}
 
-	// Where the pulse actually sat during the ride (#621) — the average alone
-	// hides whether this was steady or four hard efforts with rests. Without
-	// a real threshold, the rider's own observed maximum stands in when it
-	// looks like a real effort (#624).
-	observedMax, err := analyze.ObservedMax(r.Context(), h.pool, ownerID)
-	if err != nil {
-		http.Error(w, "could not load observed maximum heart rate", http.StatusInternalServerError)
-		return
-	}
-	effectiveLthr, assumedLthr := analyze.EffectiveLTHR(lthrBpm, observedMax, facts.BirthYear)
-	zones, err := analyze.ActivityZones(r.Context(), h.pool, activityID, effectiveLthr, assumedLthr)
-	if err != nil {
-		http.Error(w, "could not compute heart-rate zones", http.StatusInternalServerError)
-		return
-	}
-	facts.Zones = zones
+func (h *Handlers) addObservedMax(ctx context.Context, ride *rideForStory) error {
+	var err error
+	ride.observedMax, err = analyze.ObservedMax(ctx, h.pool, ride.ownerID)
+	return err
+}
 
-	writeActivitiesJSON(w, analyze.RideStory(facts))
+// addZones says where the pulse actually sat during the ride (#621) — the
+// average alone hides whether this was steady or four hard efforts with
+// rests. Without a real threshold, the rider's own observed maximum stands in
+// when it looks like a real effort (#624).
+func (h *Handlers) addZones(ctx context.Context, ride *rideForStory) error {
+	effectiveLthr, assumedLthr := analyze.EffectiveLTHR(ride.lthrBpm, ride.observedMax, ride.facts.BirthYear)
+	zones, err := analyze.ActivityZones(ctx, h.pool, ride.activityID, effectiveLthr, assumedLthr)
+	ride.facts.Zones = zones
+	return err
 }
 
 // courseStats loads the raw track plus the stored hourly wind vectors and
@@ -198,6 +226,22 @@ func (h *Handlers) story(w http.ResponseWriter, r *http.Request) {
 // nil when the ride has no usable GPS — then there simply is no course to talk
 // about, which is not an error.
 func (h *Handlers) courseStats(ctx context.Context, activityID int64) (*analyze.CourseStats, error) {
+	samples, err := h.courseSamples(ctx, activityID)
+	if err != nil || len(samples) < 2 {
+		return nil, err
+	}
+	winds, err := h.windBuckets(ctx, activityID)
+	if err != nil {
+		return nil, err
+	}
+	stats := analyze.Course(samples, winds)
+	if stats.DistanceMeters <= 0 {
+		return nil, nil
+	}
+	return &stats, nil
+}
+
+func (h *Handlers) courseSamples(ctx context.Context, activityID int64) ([]analyze.CourseSample, error) {
 	rows, err := h.pool.Query(ctx, `
 		SELECT time, lat, lon, altitude_meters, speed_mps
 		FROM samples WHERE activity_id = $1 ORDER BY time`,
@@ -216,14 +260,11 @@ func (h *Handlers) courseStats(ctx context.Context, activityID int64) (*analyze.
 		}
 		samples = append(samples, s)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if len(samples) < 2 {
-		return nil, nil
-	}
+	return samples, rows.Err()
+}
 
-	windRows, err := h.pool.Query(ctx, `
+func (h *Handlers) windBuckets(ctx context.Context, activityID int64) ([]analyze.WindBucket, error) {
+	rows, err := h.pool.Query(ctx, `
 		SELECT hour_bucket, wind_speed_mps, wind_direction_deg
 		FROM enrichment WHERE activity_id = $1`,
 		activityID,
@@ -231,25 +272,17 @@ func (h *Handlers) courseStats(ctx context.Context, activityID int64) (*analyze.
 	if err != nil {
 		return nil, err
 	}
-	defer windRows.Close()
+	defer rows.Close()
 
 	var winds []analyze.WindBucket
-	for windRows.Next() {
+	for rows.Next() {
 		var b analyze.WindBucket
-		if err := windRows.Scan(&b.Hour, &b.SpeedMps, &b.DirectionDeg); err != nil {
+		if err := rows.Scan(&b.Hour, &b.SpeedMps, &b.DirectionDeg); err != nil {
 			return nil, err
 		}
 		winds = append(winds, b)
 	}
-	if err := windRows.Err(); err != nil {
-		return nil, err
-	}
-
-	stats := analyze.Course(samples, winds)
-	if stats.DistanceMeters <= 0 {
-		return nil, nil
-	}
-	return &stats, nil
+	return winds, rows.Err()
 }
 
 type activitySummary struct {
@@ -285,7 +318,21 @@ type activitySummary struct {
 func (h *Handlers) list(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 
-	rows, err := h.pool.Query(r.Context(),
+	activities, err := h.activitySummaries(r.Context(), userID)
+	if err != nil {
+		http.Error(w, "could not load activities", http.StatusInternalServerError)
+		return
+	}
+	if err := h.addZoneShares(r.Context(), userID, activities); err != nil {
+		http.Error(w, "could not load activities", http.StatusInternalServerError)
+		return
+	}
+
+	writeActivitiesJSON(w, activities)
+}
+
+func (h *Handlers) activitySummaries(ctx context.Context, userID int64) ([]activitySummary, error) {
+	rows, err := h.pool.Query(ctx,
 		`SELECT id, started_at, sport, elapsed_seconds, moving_seconds, distance_meters, training_stress_score,
 		        avg_power_watts, avg_heart_rate, indoor,
 		        EXISTS (SELECT 1 FROM ride_shares s WHERE s.activity_id = a.id AND s.revoked_at IS NULL),
@@ -294,57 +341,56 @@ func (h *Handlers) list(w http.ResponseWriter, r *http.Request) {
 		userID,
 	)
 	if err != nil {
-		http.Error(w, "could not load activities", http.StatusInternalServerError)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 
 	activities := []activitySummary{} // never null in the JSON response
-	var ids []int64
 	for rows.Next() {
 		var a activitySummary
 		if err := rows.Scan(
 			&a.ID, &a.StartedAt, &a.Sport, &a.ElapsedSeconds, &a.MovingSeconds, &a.DistanceMeters, &a.TrainingStressScore,
 			&a.AvgPowerWatts, &a.AvgHeartRate, &a.Indoor, &a.IsShared, &a.BikeID,
 		); err != nil {
-			http.Error(w, "could not load activities", http.StatusInternalServerError)
-			return
+			return nil, err
 		}
 		activities = append(activities, a)
-		ids = append(ids, a.ID)
 	}
-	if err := rows.Err(); err != nil {
-		http.Error(w, "could not load activities", http.StatusInternalServerError)
-		return
-	}
+	return activities, rows.Err()
+}
 
-	// Fahrt-Charakter auf einen Blick (#633): derselbe Schwellenpuls-Pfad wie
-	// Ride-Detail und Dashboard (#624), sonst widersprechen sich die Ansichten.
+// Fahrt-Charakter auf einen Blick (#633): derselbe Schwellenpuls-Pfad wie
+// Ride-Detail und Dashboard (#624), sonst widersprechen sich die Ansichten.
+func (h *Handlers) addZoneShares(ctx context.Context, userID int64, activities []activitySummary) error {
 	var lthrBpm, birthYear *int
-	if err := h.pool.QueryRow(r.Context(),
+	if err := h.pool.QueryRow(ctx,
 		`SELECT lthr_bpm, birth_year FROM users WHERE id = $1`, userID,
 	).Scan(&lthrBpm, &birthYear); err != nil {
-		http.Error(w, "could not load activities", http.StatusInternalServerError)
-		return
+		return err
 	}
-	observedMax, err := analyze.ObservedMax(r.Context(), h.pool, userID)
+	observedMax, err := analyze.ObservedMax(ctx, h.pool, userID)
 	if err != nil {
-		http.Error(w, "could not load activities", http.StatusInternalServerError)
-		return
+		return err
 	}
 	effectiveLthr, assumedLthr := analyze.EffectiveLTHR(lthrBpm, observedMax, birthYear)
-	zonesByActivity, err := analyze.ActivityZoneShares(r.Context(), h.pool, ids, effectiveLthr, assumedLthr)
+	zonesByActivity, err := analyze.ActivityZoneShares(ctx, h.pool, activityIDs(activities), effectiveLthr, assumedLthr)
 	if err != nil {
-		http.Error(w, "could not load activities", http.StatusInternalServerError)
-		return
+		return err
 	}
 	for i := range activities {
 		if z, ok := zonesByActivity[activities[i].ID]; ok {
 			activities[i].Zones = &z
 		}
 	}
+	return nil
+}
 
-	writeActivitiesJSON(w, activities)
+func activityIDs(activities []activitySummary) []int64 {
+	var ids []int64
+	for _, a := range activities {
+		ids = append(ids, a.ID)
+	}
+	return ids
 }
 
 // deleteActivity removes a ride and everything derived from it (#701 — the
@@ -514,7 +560,16 @@ func (h *Handlers) samples(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := h.pool.Query(r.Context(),
+	samples, err := h.loadSamples(r.Context(), activityID)
+	if err != nil {
+		http.Error(w, "could not load samples", http.StatusInternalServerError)
+		return
+	}
+	writeActivitiesJSON(w, samples)
+}
+
+func (h *Handlers) loadSamples(ctx context.Context, activityID int64) ([]sampleDTO, error) {
+	rows, err := h.pool.Query(ctx,
 		`SELECT time, lat, lon, altitude_meters, power_watts, heart_rate,
 		        grade_percent, calories_kcal, left_right_balance_percent, left_right_balance_right_leg,
 		        left_torque_effectiveness_percent, right_torque_effectiveness_percent,
@@ -524,8 +579,7 @@ func (h *Handlers) samples(w http.ResponseWriter, r *http.Request) {
 		activityID,
 	)
 	if err != nil {
-		http.Error(w, "could not load samples", http.StatusInternalServerError)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 
@@ -539,17 +593,11 @@ func (h *Handlers) samples(w http.ResponseWriter, r *http.Request) {
 			&s.LeftPedalSmoothnessPercent, &s.RightPedalSmoothnessPercent, &s.CombinedPedalSmoothnessPercent,
 			&s.GpsAccuracyMeters, &s.Resistance,
 		); err != nil {
-			http.Error(w, "could not load samples", http.StatusInternalServerError)
-			return
+			return nil, err
 		}
 		samples = append(samples, s)
 	}
-	if err := rows.Err(); err != nil {
-		http.Error(w, "could not load samples", http.StatusInternalServerError)
-		return
-	}
-
-	writeActivitiesJSON(w, samples)
+	return samples, rows.Err()
 }
 
 type lapDTO struct {
@@ -849,6 +897,26 @@ func (h *Handlers) saveRawFile(userID int64, externalUID string, raw []byte) (st
 // there is no such measure, so a neutral 1.0 is passed and the intensity
 // check plus the duration floor carry the decision.
 func (h *Handlers) enduranceOf(ctx context.Context, activityID int64, intensityFactor, avgPower, normalizedPower *float64) (*analyze.Efficiency, error) {
+	samples, err := h.effortSamples(ctx, activityID)
+	if err != nil {
+		return nil, err
+	}
+	efficiency, ok := analyze.EfficiencyOf(samples, intensityFactor, variabilityOf(avgPower, normalizedPower))
+	if !ok {
+		return nil, nil
+	}
+	return &efficiency, nil
+}
+
+func variabilityOf(avgPower, normalizedPower *float64) float64 {
+	if avgPower != nil && normalizedPower != nil && *avgPower > 0 {
+		return *normalizedPower / *avgPower
+	}
+	return 1.0
+}
+
+// effortSamples weighs each sample by the seconds since the one before it.
+func (h *Handlers) effortSamples(ctx context.Context, activityID int64) ([]analyze.EffortSample, error) {
 	rows, err := h.pool.Query(ctx, `
 		SELECT time, power_watts, speed_mps, heart_rate
 		FROM samples WHERE activity_id = $1 ORDER BY time`,
@@ -872,13 +940,7 @@ func (h *Handlers) enduranceOf(ctx context.Context, activityID int64, intensityF
 		if err := rows.Scan(&t, &power, &speed, &hr); err != nil {
 			return nil, err
 		}
-		seconds := 0.0
-		if !prev.IsZero() {
-			// A stop must not weigh into either half of the ride.
-			if gap := t.Sub(prev).Seconds(); gap > 0 && gap <= analyze.MaxSampleGapSeconds {
-				seconds = gap
-			}
-		}
+		seconds := secondsCovered(prev, t)
 		prev = t
 		if seconds == 0 {
 			continue
@@ -890,20 +952,20 @@ func (h *Handlers) enduranceOf(ctx context.Context, activityID int64, intensityF
 			HeartRateBpm: intPtrToFloatPtr(hr),
 		})
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
+	return samples, rows.Err()
+}
 
-	variability := 1.0
-	if avgPower != nil && normalizedPower != nil && *avgPower > 0 {
-		variability = *normalizedPower / *avgPower
+// secondsCovered is the gap to the previous sample, or 0 for the first sample and after a stop.
+func secondsCovered(prev, t time.Time) float64 {
+	if prev.IsZero() {
+		return 0
 	}
-
-	efficiency, ok := analyze.EfficiencyOf(samples, intensityFactor, variability)
-	if !ok {
-		return nil, nil
+	// A stop must not weigh into either half of the ride.
+	gap := t.Sub(prev).Seconds()
+	if gap <= 0 || gap > analyze.MaxSampleGapSeconds {
+		return 0
 	}
-	return &efficiency, nil
+	return gap
 }
 
 func intPtrToFloatPtr(v *int) *float64 {
