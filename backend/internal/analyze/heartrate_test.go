@@ -11,7 +11,7 @@ func steadyTrace(bpm float64, seconds int) []HRPoint {
 	return trace
 }
 
-func TestComputeHRMetricsHandCalculated(t *testing.T) {
+func TestComputeHRMetricsMatchesAHandCalculatedHour(t *testing.T) {
 	// 150 bpm at LTHR 165 for 1 h: IF = 150/165 ≈ 0.909, TSS = 1 h × IF² × 100 ≈ 82.64.
 	metrics := ComputeHRMetrics(steadyTrace(150, 3600), 165)
 	if metrics == nil {

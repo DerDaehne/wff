@@ -18,7 +18,7 @@ func constantPower(watts float64, seconds int) []float64 {
 	return p
 }
 
-func TestComputePowerMetricsConstantPowerReference(t *testing.T) {
+func TestComputePowerMetricsMatchesTheConstantPowerReference(t *testing.T) {
 	// 1 h at a constant 200 W with FTP 250 W: NP 200, IF 0.8, TSS 64 by the Coggan formulas.
 	power := constantPower(200, 3600)
 	metrics := ComputePowerMetrics(power, 3600, 250)

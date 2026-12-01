@@ -30,7 +30,7 @@ func TestActivityPersistsPowerMetrics(t *testing.T) {
 	}
 }
 
-func TestActivityNoOpWithoutFTP(t *testing.T) {
+func TestActivityStoresNoTSSWithoutFTP(t *testing.T) {
 	ctx, pool := openTestDatabase(t)
 	userID := insertTestRider(t, ctx, pool, "no-ftp-rider", testRider{})
 	activityID := storeAndAnalyzeFixtureRide(t, ctx, pool, userID)

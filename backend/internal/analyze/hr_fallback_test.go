@@ -17,7 +17,7 @@ func almostEqual(a, b, tolerance float64) bool {
 	return d <= tolerance
 }
 
-func TestActivityHRFallbackWhenNoPowerData(t *testing.T) {
+func TestRideWithoutPowerGetsItsLoadFromHeartRate(t *testing.T) {
 	ctx, pool := openTestDatabase(t)
 	userID := insertTestRider(t, ctx, pool, "hr-fallback-rider", testRider{lthrBpm: new(165)})
 
@@ -45,7 +45,7 @@ func TestActivityHRFallbackWhenNoPowerData(t *testing.T) {
 	}
 }
 
-func TestActivityHRFallbackNoOpWithoutLTHR(t *testing.T) {
+func TestHeartRateRideGetsNoLoadWithoutAnyThreshold(t *testing.T) {
 	ctx, pool := openTestDatabase(t)
 	// No threshold entered and no ride with a maximum pulse to assume one from: nothing to load against.
 	userID := insertTestRider(t, ctx, pool, "no-lthr-rider", testRider{})
@@ -89,7 +89,7 @@ func TestRecomputeHeartRateLoadDropsStopsAndFixesOldRows(t *testing.T) {
 }
 
 // Without an entered threshold the load assumes 92 % of the hardest plausible pulse until one is entered.
-func TestActivityHRAssumedThreshold(t *testing.T) {
+func TestHeartRateLoadAssumesAThresholdUntilOneIsEntered(t *testing.T) {
 	ctx, pool := openTestDatabase(t)
 	userID := insertTestRider(t, ctx, pool, "assumed-lthr-rider", testRider{birthYear: new(time.Now().Year() - 46)})
 

@@ -70,7 +70,7 @@ func TestBestWindowAverageIgnoresStops(t *testing.T) {
 }
 
 // 20 minutes is rarely a whole multiple of a device's interval: at 18 s every candidate span fell just short.
-func TestBestWindowAverageWithUnevenSampleInterval(t *testing.T) {
+func TestBestWindowAverageFindsTheWindowAtUnevenSampleIntervals(t *testing.T) {
 	for _, interval := range []int{7, 11, 18, 23} {
 		// 40 minutes of riding at a steady 250 W.
 		count := (40 * 60) / interval
@@ -99,8 +99,7 @@ func TestBestWindowAverageWeightsBySampleInterval(t *testing.T) {
 	}
 }
 
-// A power meter that drops out mid-ride must not average across the gap.
-func TestBestWindowAverageHandlesSensorDropout(t *testing.T) {
+func TestBestWindowAverageDoesNotAverageAcrossASensorDropout(t *testing.T) {
 	var vals []*float64
 	vals = append(vals, repeat(200, 600)...) // 10 min with data
 	vals = append(vals, make([]*float64, 300)...)
@@ -117,7 +116,7 @@ func TestBestWindowAverageHandlesSensorDropout(t *testing.T) {
 	}
 }
 
-func TestEstimateDerivation(t *testing.T) {
+func TestFTPAndLTHREstimatesAre95PercentOfTheTwentyMinuteBest(t *testing.T) {
 	// The derivation itself: 95 % of the 20-minute best.
 	best20 := 280.0
 	if got := int(best20*ftpFromTwentyMin + 0.5); got != 266 {

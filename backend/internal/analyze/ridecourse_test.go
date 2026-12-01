@@ -55,7 +55,7 @@ func TestCourseOutAndBackDoesNotCancelWind(t *testing.T) {
 	}
 }
 
-func TestCourseWindClassification(t *testing.T) {
+func TestCourseClassifiesHeadTailAndCrosswindAndIgnoresABreeze(t *testing.T) {
 	east := track(48.1372, 11.5755, 0, 0.00015, 60, 500, 0, rideStart)
 
 	// Riding east into wind from the east.
@@ -96,7 +96,7 @@ func TestCourseMeanWindSpeedIgnoresUnenrichedHours(t *testing.T) {
 	}
 }
 
-func TestCourseTerrain(t *testing.T) {
+func TestCourseMeasuresGainClimbShareAndSteepestGrade(t *testing.T) {
 	// ~1.7 km climbing 100 m => ~6 % average grade.
 	climb := track(48.1372, 11.5755, 0.00015, 0, 100, 500, 1.0, rideStart)
 	stats := Course(climb, nil)
@@ -144,7 +144,6 @@ func TestDistanceAndSpeedPreferTheRecordedValue(t *testing.T) {
 	}
 }
 
-// A single steep step must not be sold as "the steepest ramp" of the ride.
 func TestCourseSteepestGradeIgnoresSpikes(t *testing.T) {
 	flat := track(48.1372, 11.5755, 0.00015, 0, 100, 500, 0, rideStart)
 	// One sample jumps 8 m — a barometric glitch, not a wall.
@@ -156,7 +155,7 @@ func TestCourseSteepestGradeIgnoresSpikes(t *testing.T) {
 	}
 }
 
-func TestCourseWithoutGPS(t *testing.T) {
+func TestCourseInventsNothingWithoutGPS(t *testing.T) {
 	var samples []CourseSample
 	for i := 0; i < 20; i++ {
 		samples = append(samples, CourseSample{Time: rideStart.Add(time.Duration(i*5) * time.Second)})
@@ -167,8 +166,7 @@ func TestCourseWithoutGPS(t *testing.T) {
 	}
 }
 
-// A bike without power meter or heart-rate strap still gets real statements, not just the FTP hint.
-func TestRideStoryWithoutPowerOrHeartRate(t *testing.T) {
+func TestRideWithoutPowerOrHeartRateStillGetsRealStatements(t *testing.T) {
 	story := RideStory(hillyWindyRideWithoutSensors())
 
 	k := kinds(story)

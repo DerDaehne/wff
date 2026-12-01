@@ -23,7 +23,7 @@ func fullRide() RideFacts {
 	}
 }
 
-func TestHeadlineStatsDefaultOrder(t *testing.T) {
+func TestHeadlineStatsDefaultToDistanceDurationClimbing(t *testing.T) {
 	got := statLabels(headlineStats(fullRide()))
 	want := []string{"Distanz", "Dauer", "Anstieg"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
@@ -95,7 +95,7 @@ func TestHeadlineStatsIgnoresUnknownPreference(t *testing.T) {
 }
 
 // Unlike headlineStats' curated few, the detail grid shows every figure the ride has, in a fixed order.
-func TestDetailStatsFixedOrderWithEverythingAvailable(t *testing.T) {
+func TestDetailStatsShowEveryAvailableFigureInAFixedOrder(t *testing.T) {
 	f := fullRide()
 	f.AvgHeartRate = f64(142)
 	f.IntensityFactor = f64(0.74)
@@ -118,7 +118,7 @@ func TestDetailStatsOmitsWhatIsUnavailable(t *testing.T) {
 }
 
 // A trainer ride has no distance or speed, so its tiles lead with time; without intensity its title names it.
-func TestDetailStatsTrainerRide(t *testing.T) {
+func TestTrainerRideTilesLeadWithTimeAndMarkAnAssumedLoad(t *testing.T) {
 	f := RideFacts{Indoor: true, ElapsedSeconds: 3600, MovingSeconds: 3600, AvgHeartRate: f64(138)}
 	if got := strings.Join(statLabels(detailStats(f)), ","); got != "Dauer,⌀ Puls" {
 		t.Errorf("trainer ride tiles %q, want Dauer,⌀ Puls", got)

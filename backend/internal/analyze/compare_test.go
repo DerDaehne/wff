@@ -9,7 +9,7 @@ func dayLoadAgo(daysAgo int, ctl float64) DayLoad {
 	return DayLoad{Date: time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -daysAgo), CTL: ctl}
 }
 
-func TestCtlDeltaOverFourWeeks(t *testing.T) {
+func TestCtlDeltaIsTodayMinusTheValueFourWeeksAgo(t *testing.T) {
 	series := []DayLoad{
 		dayLoadAgo(35, 40),
 		dayLoadAgo(28, 45),

@@ -177,7 +177,7 @@ func TestCurrentStreakEndsOnceAWholeWeekPassesWithoutARide(t *testing.T) {
 	})
 }
 
-func TestMondayOfWeek(t *testing.T) {
+func TestMondayOfWeekTruncatesToTheISOWeekStart(t *testing.T) {
 	// A Thursday should truncate back to the Monday of the same ISO week.
 	thursday := time.Date(2026, 1, 8, 15, 30, 0, 0, time.UTC)
 	want := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
@@ -196,7 +196,7 @@ func TestMondayOfWeek(t *testing.T) {
 }
 
 // Trainer time covers no km: speed counts the time outside only, and a block with none outside has no speed.
-func TestBlockSpeedOutsideOnly(t *testing.T) {
+func TestBlockSpeedCountsOnlyTheTimeOutside(t *testing.T) {
 	block := []Week{
 		{DistanceMeters: 30_000, MovingSeconds: 3600 + 3600, IndoorMovingSeconds: 3600}, // 30 km/h outside
 	}
@@ -209,7 +209,7 @@ func TestBlockSpeedOutsideOnly(t *testing.T) {
 }
 
 // A trainer winter has more hours than autumn, almost no km: compared by time, nothing says slower or less.
-func TestProgressStatementsTrainerWinter(t *testing.T) {
+func TestTrainerWinterIsComparedByTimeNotKm(t *testing.T) {
 	w := weeks(8, func(int) float64 { return 80 }, func(int) float64 { return 25 })
 	for i := 4; i < 8; i++ {
 		// Four hours a week, all indoors, one short ride outside in total.
@@ -229,8 +229,7 @@ func TestProgressStatementsTrainerWinter(t *testing.T) {
 	}
 }
 
-// Fewer km are only "weniger unterwegs" if the time went down too.
-func TestProgressStatementsFewerKmSameTime(t *testing.T) {
+func TestFewerKmInTheSameTimeIsNotRidingLess(t *testing.T) {
 	w := weeks(8, func(i int) float64 {
 		if i >= 4 {
 			return 50
@@ -247,7 +246,7 @@ func TestProgressStatementsFewerKmSameTime(t *testing.T) {
 	}
 }
 
-func TestMostlyIndoor(t *testing.T) {
+func TestMostlyIndoorNeedsMostRecentHoursOnTheTrainer(t *testing.T) {
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	monday := mondayOfWeek(now)
 	recent := []Week{

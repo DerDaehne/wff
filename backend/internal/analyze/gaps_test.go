@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestDataGapsTrainerOnly(t *testing.T) {
+func TestTrainerOnlyRiderGetsNoClimbGapButTheWeightAndIndoorThresholdGaps(t *testing.T) {
 	ctx, pool := openTestDatabase(t)
 	userID := insertTestRider(t, ctx, pool, "trainer-only-rider", testRider{})
 	insertTrainerRides(t, ctx, pool, userID)

@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestComputePowerCurveIndependentOfFTP(t *testing.T) {
+func TestPowerCurveNeedsNoFTPAndCoversOnlyWindowsTheRideFills(t *testing.T) {
 	ctx, pool := openTestDatabase(t)
 	// No FTP configured: the power curve must not wait for one.
 	userID := insertTestRider(t, ctx, pool, "power-curve-rider", testRider{})
@@ -85,7 +85,7 @@ func TestPowerCurveOverTimeOrdersByDateAndIsolatesUsers(t *testing.T) {
 	}
 }
 
-func TestValidPowerCurveDuration(t *testing.T) {
+func TestOnlyTheFixedPowerCurveWindowsAreValidDurations(t *testing.T) {
 	if !ValidPowerCurveDuration(1200) {
 		t.Error("1200 (20 min) should be a valid duration — it's one of the fixed windows written")
 	}

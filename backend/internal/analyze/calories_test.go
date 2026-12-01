@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-func TestCaloriesHandCalculated(t *testing.T) {
+func TestCaloriesMatchAHandCalculatedHourAndDifferBySex(t *testing.T) {
 	// Keytel, male: (-55.0969 + 0.6309·141 + 0.1988·78 + 0.2017·40) kJ/min ÷ 4.184 × 60 min ≈ 824 kcal.
 	got, ok := Calories(141, 3600, 78, 40, SexMale)
 	if !ok {

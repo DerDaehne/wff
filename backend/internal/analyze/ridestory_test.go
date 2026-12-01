@@ -28,7 +28,7 @@ func statementOf(s Story, kind string) (Statement, bool) {
 	return Statement{}, false
 }
 
-func TestRideStorySessionBands(t *testing.T) {
+func TestRideStoryTitlesTheSessionByIntensityBand(t *testing.T) {
 	for _, tc := range []struct {
 		ifactor  float64
 		headline string
@@ -73,7 +73,7 @@ func TestRideStorySessionBands(t *testing.T) {
 	}
 }
 
-func TestGermanDate(t *testing.T) {
+func TestGermanDateFormatsWeekdayDayMonthAndTime(t *testing.T) {
 	// 2026-07-26 is a Sunday.
 	got := germanDate(time.Date(2026, 7, 26, 8, 5, 0, 0, time.Local))
 	if got != "Sonntag, 26. Juli · 08:05" {
@@ -85,7 +85,7 @@ func TestGermanDate(t *testing.T) {
 }
 
 // Without FTP or LTHR there is no intensity; the story says so instead of calling the ride easy.
-func TestRideStoryWithoutIntensity(t *testing.T) {
+func TestRideStoryWithoutIntensityAsksForFTPInsteadOfJudging(t *testing.T) {
 	story := RideStory(RideFacts{DistanceMeters: f64(20000), ElapsedSeconds: 3600})
 
 	k := kinds(story)
@@ -178,7 +178,7 @@ func TestRideStoryContextOnlyWhenNoticeable(t *testing.T) {
 	}
 }
 
-func TestRideStoryLoadBands(t *testing.T) {
+func TestRideStoryLoadStatementFollowsTSSBands(t *testing.T) {
 	for _, tc := range []struct {
 		tss  float64
 		want string

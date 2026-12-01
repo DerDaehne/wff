@@ -45,7 +45,7 @@ func TestBestClimbReportsVAM(t *testing.T) {
 }
 
 // Ferrari's approximation, and its refusal to answer on shallow ground.
-func TestRelativePowerFromVAM(t *testing.T) {
+func TestRelativePowerFromVAMFallsWithGradeAndRefusesShallowClimbs(t *testing.T) {
 	// The textbook example: 1000 m/h at 6 % ≈ 3.85 W/kg.
 	c := Climb{VAM: 1000, GradePct: 6}
 	wkg, ok := c.RelativePowerWkg()
@@ -82,7 +82,6 @@ func TestBestClimbIgnoresRollingTerrain(t *testing.T) {
 	}
 }
 
-// A stop on the climb must not drag VAM towards zero.
 func TestBestClimbIgnoresStoppedTime(t *testing.T) {
 	samples := climbTrack(101, 0.0004, 2.4, 12, testStart)
 	// Halfway up, the rider stands still for ten minutes.

@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-func TestComputeSeriesHandCalculated(t *testing.T) {
+func TestComputeSeriesMatchesHandCalculatedDays(t *testing.T) {
 	// TSS 42 on day 1 makes CTL 42/42 = 1 and ATL 42/7 = 6; rest days then decay them by 41/42 and 6/7.
 	day1 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	day2 := day1.AddDate(0, 0, 1)

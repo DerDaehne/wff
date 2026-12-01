@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestYearReviewSumsAndPicksHighlights(t *testing.T) {
+func TestYearReviewSumsOnlyItsYearAndPicksItsHighlights(t *testing.T) {
 	ctx, pool := openTestDatabase(t)
 	userID := insertTestRider(t, ctx, pool, "year-review-rider", testRider{})
 

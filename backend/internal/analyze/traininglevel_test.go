@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestTrainingLevelBands(t *testing.T) {
+func TestTrainingLevelNamesTheBandOfTheCTL(t *testing.T) {
 	for _, tc := range []struct {
 		ctl  float64
 		name string
@@ -30,7 +30,7 @@ func TestTrainingLevelBands(t *testing.T) {
 }
 
 // The bar shows progress through the band, or it would say nothing the number does not.
-func TestTrainingLevelProgressWithinBand(t *testing.T) {
+func TestTrainingLevelBarRisesWithinABandAndResetsInTheNext(t *testing.T) {
 	low := TrainingStatus(days(30, 45, 45, 0)).Gauge  // just into 40–70
 	high := TrainingStatus(days(30, 65, 65, 0)).Gauge // near its top
 	next := TrainingStatus(days(30, 72, 72, 0)).Gauge // just into 70–100

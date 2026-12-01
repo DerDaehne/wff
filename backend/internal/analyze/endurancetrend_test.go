@@ -24,7 +24,7 @@ func trendWithPower(r ComparableRide, np, avg float64) ComparableRide {
 	return r
 }
 
-func TestEfficiencyPer100Beats(t *testing.T) {
+func TestEfficiencyIsOutputPerHundredHeartbeats(t *testing.T) {
 	// 30 km in an hour at 150 bpm: 30 km/h ÷ 150 × 100 = 20 km/h per 100 beats.
 	got := efficiencyOf(trendRide(1, 30000, 150), false)
 	if got < 19.99 || got > 20.01 {

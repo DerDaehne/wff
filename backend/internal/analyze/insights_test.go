@@ -26,7 +26,7 @@ func containsMessage(insights []Insight, substr string) bool {
 }
 
 // A tip that only describes a state leaves a rider without training knowledge where they were.
-func TestEveryInsightGivesAnActionWithAReason(t *testing.T) {
+func TestEveryInsightGivesAnActionAReasonAndASeverity(t *testing.T) {
 	cases := map[string][]DayLoad{
 		"deep fatigue": daySeries(14, func(int) float64 { return 50 }, func(i int) float64 {
 			if i == 13 {
@@ -89,7 +89,7 @@ func TestInsightsInsufficientHistoryGivesNoInstruction(t *testing.T) {
 	}
 }
 
-func TestInsightsHighFatigue(t *testing.T) {
+func TestHighFatigueGetsAnEasyDayForRecovery(t *testing.T) {
 	series := daySeries(7, func(int) float64 { return 50 }, func(i int) float64 {
 		if i == 6 {
 			return -35 // latest day: deep fatigue
@@ -105,7 +105,7 @@ func TestInsightsHighFatigue(t *testing.T) {
 	}
 }
 
-func TestInsightsGoodForm(t *testing.T) {
+func TestGoodFormGetsAHardSessionTip(t *testing.T) {
 	series := daySeries(7, func(i int) float64 { return 50 + float64(i) }, func(i int) float64 {
 		if i == 6 {
 			return 20 // fresh
@@ -119,7 +119,7 @@ func TestInsightsGoodForm(t *testing.T) {
 }
 
 // Rested is an advantage before a hard day and a problem as a lasting state: how long it lasts decides.
-func TestInsightsFreshForTooLong(t *testing.T) {
+func TestOnlyLongFreshnessCountsAsUndertraining(t *testing.T) {
 	short := daySeries(14, func(int) float64 { return 30 }, func(i int) float64 {
 		if i >= 12 {
 			return 20 // rested for two days
@@ -141,7 +141,7 @@ func TestInsightsFreshForTooLong(t *testing.T) {
 	}
 }
 
-func TestInsightsCTLDropping(t *testing.T) {
+func TestDroppingCTLGetsFixedDatesAndTheSizeOfTheDrop(t *testing.T) {
 	series := daySeries(7, func(int) float64 { return 100 }, func(int) float64 { return 0 })
 	series[6].CTL = 85 // >10% drop from the week-ago value
 

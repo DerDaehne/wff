@@ -21,7 +21,7 @@ func days(n int, ctlFrom, ctlTo, finalTSB float64) []DayLoad {
 	return out
 }
 
-func TestTrainingStatusFormBands(t *testing.T) {
+func TestTrainingStatusTitlesAndExplainsTheFormBand(t *testing.T) {
 	for _, tc := range []struct {
 		tsb   float64
 		title string
@@ -44,7 +44,7 @@ func TestTrainingStatusFormBands(t *testing.T) {
 }
 
 // "Am I getting better?" gets an answer, but only when the data can give one.
-func TestTrainingStatusTrend(t *testing.T) {
+func TestTrainingStatusReportsATrendOnlyWhenTheDataShowsOne(t *testing.T) {
 	rising := kinds(TrainingStatus(days(30, 30, 45, 5)))["trend"]
 	if !strings.Contains(rising, "gestiegen") {
 		t.Errorf("rising fitness not reported: %q", rising)
@@ -98,7 +98,7 @@ func TestTrainingStatusStatsKeepTheTechnicalName(t *testing.T) {
 	}
 }
 
-func TestTrainingStatusEmptySeries(t *testing.T) {
+func TestTrainingStatusInventsNothingWithoutData(t *testing.T) {
 	if s := TrainingStatus(nil); s.Title != "" || len(s.Statements) != 0 {
 		t.Errorf("status invented without any data: %+v", s)
 	}
