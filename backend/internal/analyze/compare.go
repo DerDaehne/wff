@@ -50,27 +50,10 @@ func CompareTrainingSuccess(ctx context.Context, pool *pgxpool.Pool, callerID in
 		return CompareResponse{OptedIn: false, Entries: []CompareEntry{}}, nil
 	}
 
-	rows, err := pool.Query(ctx, `SELECT id, display_name FROM users WHERE compare_opt_in = true`)
+	participants, err := compareParticipants(ctx, pool)
 	if err != nil {
 		return CompareResponse{}, err
 	}
-	type participant struct {
-		id   int64
-		name string
-	}
-	var participants []participant
-	for rows.Next() {
-		var p participant
-		if err := rows.Scan(&p.id, &p.name); err != nil {
-			rows.Close()
-			return CompareResponse{}, err
-		}
-		participants = append(participants, p)
-	}
-	if err := rows.Err(); err != nil {
-		return CompareResponse{}, err
-	}
-	rows.Close()
 
 	entries := make([]CompareEntry, 0, len(participants))
 	for _, p := range participants {
@@ -84,10 +67,39 @@ func CompareTrainingSuccess(ctx context.Context, pool *pgxpool.Pool, callerID in
 			DeltaCTL:    ctlDelta(series),
 		})
 	}
+	sortByCTLGain(entries)
 
-	// Highest improvement first; riders without enough history yet sort to
-	// the end regardless of sign — they aren't "behind", they simply don't
-	// have an answer.
+	return CompareResponse{OptedIn: true, Entries: entries}, nil
+}
+
+type compareParticipant struct {
+	id   int64
+	name string
+}
+
+// compareParticipants are all riders who opted in to the comparison.
+func compareParticipants(ctx context.Context, pool *pgxpool.Pool) ([]compareParticipant, error) {
+	rows, err := pool.Query(ctx, `SELECT id, display_name FROM users WHERE compare_opt_in = true`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var participants []compareParticipant
+	for rows.Next() {
+		var p compareParticipant
+		if err := rows.Scan(&p.id, &p.name); err != nil {
+			return nil, err
+		}
+		participants = append(participants, p)
+	}
+	return participants, rows.Err()
+}
+
+// Highest improvement first; riders without enough history yet sort to
+// the end regardless of sign — they aren't "behind", they simply don't
+// have an answer.
+func sortByCTLGain(entries []CompareEntry) {
 	sort.SliceStable(entries, func(i, j int) bool {
 		if entries[i].DeltaCTL == nil {
 			return false
@@ -97,8 +109,6 @@ func CompareTrainingSuccess(ctx context.Context, pool *pgxpool.Pool, callerID in
 		}
 		return *entries[i].DeltaCTL > *entries[j].DeltaCTL
 	})
-
-	return CompareResponse{OptedIn: true, Entries: entries}, nil
 }
 
 // ctlDelta is how much CTL moved over compareWindowDays — nil when the
