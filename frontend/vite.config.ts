@@ -1,7 +1,38 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { SvelteKitPWA } from '@vite-pwa/sveltekit';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { defineConfig } from 'vite';
+
+// Everything the build output depends on besides node_modules, which pnpm-lock.yaml pins.
+const buildInputs = [
+	'src',
+	'static',
+	'scripts',
+	'package.json',
+	'pnpm-lock.yaml',
+	'tsconfig.json',
+	'vite.config.ts'
+];
+
+/** A hash of the build inputs: kit.version.name defaults to the build time, so two builds of one tree differed. */
+function buildInputsHash(): string {
+	const hash = createHash('sha256');
+	for (const file of buildInputs.flatMap(filesUnder).sort()) {
+		hash.update(file).update(readFileSync(join(import.meta.dirname, file)));
+	}
+	return hash.digest('hex').slice(0, 16);
+}
+
+function filesUnder(path: string): string[] {
+	const full = join(import.meta.dirname, path);
+	if (!statSync(full).isDirectory()) return [path];
+	return readdirSync(full, { recursive: true, withFileTypes: true })
+		.filter((entry) => entry.isFile())
+		.map((entry) => relative(import.meta.dirname, join(entry.parentPath, entry.name)));
+}
 
 export default defineConfig({
 	server: {
@@ -28,7 +59,8 @@ export default defineConfig({
 					return config;
 				}
 			},
-			serviceWorker: { register: false } // registration handled by vite-plugin-pwa
+			serviceWorker: { register: false }, // registration handled by vite-plugin-pwa
+			version: { name: buildInputsHash() }
 		}),
 		SvelteKitPWA({
 			registerType: 'autoUpdate',
