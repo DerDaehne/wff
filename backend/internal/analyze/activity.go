@@ -2,8 +2,10 @@ package analyze
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -150,9 +152,18 @@ func RecomputeHeartRateLoad(ctx context.Context, pool *pgxpool.Pool) error {
 		return err
 	}
 
+	return rescoreHeartRateRides(ctx, pool, ids)
+}
+
+// rescoreHeartRateRides skips a ride deleted since it was listed: nothing is left to rescore.
+func rescoreHeartRateRides(ctx context.Context, pool *pgxpool.Pool, ids []int64) error {
 	// ponytail: rescans every heart-rate ride on each start; add a marker column if boot time shows.
 	for _, id := range ids {
-		if err := Activity(ctx, pool, id); err != nil {
+		err := Activity(ctx, pool, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
 			return fmt.Errorf("activity %d: %w", id, err)
 		}
 	}
