@@ -19,12 +19,17 @@ type Week struct {
 	ElevationGainMeters float64 `json:"elevation_gain_meters"`
 	// TSS is the week's load, what a trainer week is measured by besides its time.
 	TSS float64 `json:"tss"`
-	// AvgSpeedKmh: all km over outdoor time, not a ride mean; nil without outdoor time, as 0 reads as standing.
+	// AvgSpeedKmh: outdoor km over outdoor time, not a ride mean; nil without outdoor time, as 0 reads as standing.
 	AvgSpeedKmh *float64 `json:"avg_speed_kmh"`
+	// indoorMeters is the trainer part of DistanceMeters: a virtual ride has km, but none ridden outside.
+	indoorMeters float64
 }
 
 // outdoorSeconds is the only time speed is measured over.
 func (w Week) outdoorSeconds() int { return w.MovingSeconds - w.IndoorMovingSeconds }
+
+// outdoorMeters is the only distance speed is measured over.
+func (w Week) outdoorMeters() float64 { return w.DistanceMeters - w.indoorMeters }
 
 type Progress struct {
 	Weeks      []Week      `json:"weeks"`
@@ -82,6 +87,7 @@ func loadProgressWeeks(ctx context.Context, pool *pgxpool.Pool, userID int64) ([
 		SELECT date_trunc('week', started_at)::date AS week_start,
 		       count(*),
 		       coalesce(sum(distance_meters), 0),
+		       coalesce(sum(distance_meters) FILTER (WHERE indoor), 0),
 		       coalesce(sum(moving_seconds), 0),
 		       coalesce(sum(moving_seconds) FILTER (WHERE indoor), 0),
 		       coalesce(sum(elevation_gain_meters), 0),
@@ -100,12 +106,12 @@ func loadProgressWeeks(ctx context.Context, pool *pgxpool.Pool, userID int64) ([
 	var weeks []Week
 	for rows.Next() {
 		var w Week
-		if err := rows.Scan(&w.Start, &w.Rides, &w.DistanceMeters, &w.MovingSeconds,
+		if err := rows.Scan(&w.Start, &w.Rides, &w.DistanceMeters, &w.indoorMeters, &w.MovingSeconds,
 			&w.IndoorMovingSeconds, &w.ElevationGainMeters, &w.TSS); err != nil {
 			return nil, err
 		}
 		if s := w.outdoorSeconds(); s > 0 {
-			speed := w.DistanceMeters / float64(s) * 3.6
+			speed := w.outdoorMeters() / float64(s) * 3.6
 			w.AvgSpeedKmh = &speed
 		}
 		weeks = append(weeks, w)
@@ -291,7 +297,7 @@ func blockSpeed(weeks []Week) float64 {
 	var meters float64
 	var seconds int
 	for _, w := range weeks {
-		meters += w.DistanceMeters
+		meters += w.outdoorMeters()
 		seconds += w.outdoorSeconds()
 	}
 	if seconds == 0 {

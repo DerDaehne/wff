@@ -53,6 +53,7 @@ func (h *Handlers) bikesWithTotals(ctx context.Context, userID int64, activeBike
 	rows, err := h.pool.Query(ctx, `
 		SELECT b.id, b.name, b.retired_at, b.chain_interval_km, b.chain_replaced_at_km,
 		       coalesce(sum(a.distance_meters), 0) / 1000.0,
+		       coalesce(sum(a.distance_meters) FILTER (WHERE a.indoor), 0) / 1000.0,
 		       count(a.id),
 		       coalesce(sum(a.moving_seconds), 0),
 		       coalesce(sum(a.moving_seconds) FILTER (WHERE NOT a.indoor), 0),
@@ -85,12 +86,12 @@ func scanBike(rows pgx.Rows, activeBikeID *int64) (Bike, error) {
 	var id int64
 	var name string
 	var retiredAt *time.Time
-	var intervalKm, replacedAtKm, distanceKm, elevationGainMeters float64
+	var intervalKm, replacedAtKm, distanceKm, indoorKm, elevationGainMeters float64
 	var rideCount int
-	// Speed only over outdoor time: on a trainer the bike goes nowhere, so trainer hours would slow it down.
+	// Speed only over outdoor km and time: a trainer hour would slow it down, a virtual ride's km speed it up.
 	var movingSeconds, outdoorSeconds int64
 	if err := rows.Scan(
-		&id, &name, &retiredAt, &intervalKm, &replacedAtKm, &distanceKm,
+		&id, &name, &retiredAt, &intervalKm, &replacedAtKm, &distanceKm, &indoorKm,
 		&rideCount, &movingSeconds, &outdoorSeconds, &elevationGainMeters,
 	); err != nil {
 		return Bike{}, err
@@ -106,7 +107,7 @@ func scanBike(rows pgx.Rows, activeBikeID *int64) (Bike, error) {
 		RideCount:           rideCount,
 		MovingSeconds:       movingSeconds,
 		ElevationGainMeters: elevationGainMeters,
-		AvgSpeedKmh:         avgSpeedKmh(distanceKm, outdoorSeconds),
+		AvgSpeedKmh:         avgSpeedKmh(distanceKm-indoorKm, outdoorSeconds),
 	}, nil
 }
 
