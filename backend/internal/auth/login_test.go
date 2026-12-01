@@ -34,6 +34,7 @@ func TestLoginBeginForRiderWithoutPasskeyIsRejected(t *testing.T) {
 		`INSERT INTO users (username, display_name) VALUES ($1, 'Rider B')`, username); err != nil {
 		t.Fatalf("insert user: %v", err)
 	}
+	s.usernames = append(s.usernames, username)
 	request := `{"username":"` + username + `"}`
 	body := mustPostBody(t, &http.Client{}, s.url+"/auth/login/begin", request, http.StatusUnauthorized)
 	if body != "invalid credentials\n" {

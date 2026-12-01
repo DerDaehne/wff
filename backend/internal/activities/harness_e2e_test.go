@@ -28,6 +28,7 @@ type testServer struct {
 	url       string
 	uploadDir string
 	rp        virtualwebauthn.RelyingParty
+	usernames []string
 }
 
 // startTestServer skips the test without DATABASE_URL; weatherJSON is what the fake Open-Meteo answers.
@@ -61,7 +62,10 @@ func startTestServer(t *testing.T, weatherJSON string) *testServer {
 	t.Cleanup(server.Close)
 
 	rp := virtualwebauthn.RelyingParty{Name: "WFF", ID: "localhost", Origin: server.URL}
-	return &testServer{pool: pool, url: server.URL, uploadDir: uploadDir, rp: rp}
+	srv := &testServer{pool: pool, url: server.URL, uploadDir: uploadDir, rp: rp}
+	// Registered last, so it runs first, while the pool is still open.
+	t.Cleanup(func() { srv.deleteRiders(t) })
+	return srv
 }
 
 func openTestDB(t *testing.T) *pgxpool.Pool {
@@ -96,6 +100,7 @@ func (s *testServer) registerRider(t *testing.T, username, displayName string) *
 	if err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
+	s.usernames = append(s.usernames, username)
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}
 
@@ -146,5 +151,17 @@ func runSteps[F any](t *testing.T, fixture F, steps []step[F]) {
 	t.Helper()
 	for _, s := range steps {
 		t.Run(s.name, func(t *testing.T) { s.run(t, fixture) })
+	}
+}
+
+// deleteRiders removes the riders this server signed up, with all they own, and their invites.
+func (s *testServer) deleteRiders(t *testing.T) {
+	for _, statement := range []string{
+		`DELETE FROM users WHERE username = ANY($1)`,
+		`DELETE FROM invites WHERE username = ANY($1)`,
+	} {
+		if _, err := s.pool.Exec(context.Background(), statement, s.usernames); err != nil {
+			t.Logf("cleanup: %s: %v", statement, err)
+		}
 	}
 }

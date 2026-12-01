@@ -26,9 +26,10 @@ const (
 )
 
 type authServer struct {
-	url  string
-	pool *pgxpool.Pool
-	rp   virtualwebauthn.RelyingParty
+	url       string
+	pool      *pgxpool.Pool
+	rp        virtualwebauthn.RelyingParty
+	usernames []string
 }
 
 // startAuthServer serves the auth handlers over plain HTTP against DATABASE_URL, or skips the test.
@@ -57,7 +58,10 @@ func startAuthServer(t *testing.T) *authServer {
 	t.Cleanup(server.Close)
 
 	rp := virtualwebauthn.RelyingParty{Name: "WFF", ID: testRPID, Origin: testOrigin}
-	return &authServer{url: server.URL, pool: pool, rp: rp}
+	srv := &authServer{url: server.URL, pool: pool, rp: rp}
+	// Registered last, so it runs first, while the pool is still open.
+	t.Cleanup(func() { srv.deleteRiders(t) })
+	return srv
 }
 
 func uniqueName(prefix string) string {
@@ -87,6 +91,7 @@ func (s *authServer) invite(t *testing.T, username, displayName string) string {
 	if err != nil {
 		t.Fatalf("CreateInvite(%s): %v", username, err)
 	}
+	s.usernames = append(s.usernames, username)
 	return token
 }
 
@@ -212,4 +217,16 @@ func doRequest(t *testing.T, req *http.Request) (int, string) {
 		t.Fatalf("read body: %v", err)
 	}
 	return resp.StatusCode, string(body)
+}
+
+// deleteRiders removes the riders this server signed up, with all they own, and their invites.
+func (s *authServer) deleteRiders(t *testing.T) {
+	for _, statement := range []string{
+		`DELETE FROM users WHERE username = ANY($1)`,
+		`DELETE FROM invites WHERE username = ANY($1)`,
+	} {
+		if _, err := s.pool.Exec(context.Background(), statement, s.usernames); err != nil {
+			t.Logf("cleanup: %s: %v", statement, err)
+		}
+	}
 }

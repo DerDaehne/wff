@@ -47,6 +47,11 @@ func createTestUser(t *testing.T, pool *pgxpool.Pool) int64 {
 	).Scan(&userID); err != nil {
 		t.Fatalf("insert test user: %v", err)
 	}
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID); err != nil {
+			t.Logf("cleanup: could not delete test user %d: %v", userID, err)
+		}
+	})
 	return userID
 }
 

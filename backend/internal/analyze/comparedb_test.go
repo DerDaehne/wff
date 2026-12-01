@@ -89,17 +89,9 @@ func entriesNamed(entries []CompareEntry, names ...string) []CompareEntry {
 	return kept
 }
 
-// insertComparedRider deletes its rider at the end: CompareTrainingSuccess reads every opted-in user.
 func insertComparedRider(t *testing.T, ctx context.Context, pool *pgxpool.Pool, name string, optedIn bool) int64 {
 	t.Helper()
-	id := insertTestRider(t, ctx, pool, name, testRider{compareOptIn: optedIn})
-	// Registered after openTestDatabase's pool.Close, so it runs first, while the pool is still open.
-	t.Cleanup(func() {
-		if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, id); err != nil {
-			t.Logf("cleanup: could not delete test user %d: %v", id, err)
-		}
-	})
-	return id
+	return insertTestRider(t, ctx, pool, name, testRider{compareOptIn: optedIn})
 }
 
 // insertRideWithTSS stores an hour's ride daysAgo days back with the given training stress score.

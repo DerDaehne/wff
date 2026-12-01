@@ -94,6 +94,11 @@ func insertTestRider(t *testing.T, ctx context.Context, pool *pgxpool.Pool, name
 	if err != nil {
 		t.Fatalf("insert rider %s: %v", name, err)
 	}
+	t.Cleanup(func() {
+		if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, id); err != nil {
+			t.Logf("cleanup: could not delete test user %d: %v", id, err)
+		}
+	})
 	return id
 }
 

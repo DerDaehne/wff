@@ -60,6 +60,7 @@ func inviteThroughAPI(t *testing.T, s *authServer, inviter *registeredUser, user
 	t.Helper()
 	request := fmt.Sprintf(`{"username":%q,"display_name":"Invitee"}`, username)
 	body := mustPostBody(t, inviter.client, s.url+"/api/invites", request, http.StatusCreated)
+	s.usernames = append(s.usernames, username)
 	var decoded struct {
 		Token     string `json:"token"`
 		ExpiresAt string `json:"expires_at"`

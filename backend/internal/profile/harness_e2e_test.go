@@ -18,9 +18,10 @@ import (
 
 // testServer is a real HTTP server with the auth and profile routes on the live test database.
 type testServer struct {
-	pool *pgxpool.Pool
-	url  string
-	rp   virtualwebauthn.RelyingParty
+	pool      *pgxpool.Pool
+	url       string
+	rp        virtualwebauthn.RelyingParty
+	usernames []string
 }
 
 // startTestServer skips the test without DATABASE_URL.
@@ -52,7 +53,10 @@ func startTestServer(t *testing.T) *testServer {
 	t.Cleanup(server.Close)
 
 	rp := virtualwebauthn.RelyingParty{Name: "WFF", ID: "localhost", Origin: server.URL}
-	return &testServer{pool: pool, url: server.URL, rp: rp}
+	srv := &testServer{pool: pool, url: server.URL, rp: rp}
+	// Registered last, so it runs first, while the pool is still open.
+	t.Cleanup(func() { srv.deleteRiders(t) })
+	return srv
 }
 
 func openTestDB(t *testing.T) *pgxpool.Pool {
@@ -76,6 +80,7 @@ func (s *testServer) registerRider(t *testing.T, username, displayName string) *
 	if err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
+	s.usernames = append(s.usernames, username)
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}
 
@@ -95,5 +100,17 @@ func (s *testServer) execSQL(t *testing.T, sql string, args ...any) {
 	t.Helper()
 	if _, err := s.pool.Exec(context.Background(), sql, args...); err != nil {
 		t.Fatalf("exec %q: %v", sql, err)
+	}
+}
+
+// deleteRiders removes the riders this server signed up, with all they own, and their invites.
+func (s *testServer) deleteRiders(t *testing.T) {
+	for _, statement := range []string{
+		`DELETE FROM users WHERE username = ANY($1)`,
+		`DELETE FROM invites WHERE username = ANY($1)`,
+	} {
+		if _, err := s.pool.Exec(context.Background(), statement, s.usernames); err != nil {
+			t.Logf("cleanup: %s: %v", statement, err)
+		}
 	}
 }

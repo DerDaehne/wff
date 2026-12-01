@@ -87,6 +87,13 @@ func registerPasskeyRider(t *testing.T, ctx context.Context, pool *pgxpool.Pool,
 	if err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
+	t.Cleanup(func() {
+		for _, statement := range []string{`DELETE FROM users WHERE username = $1`, `DELETE FROM invites WHERE username = $1`} {
+			if _, err := pool.Exec(ctx, statement, username); err != nil {
+				t.Logf("cleanup: %s: %v", statement, err)
+			}
+		}
+	})
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}
 
