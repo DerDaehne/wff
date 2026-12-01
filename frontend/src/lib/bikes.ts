@@ -1,9 +1,6 @@
 import { apiFetch } from './api';
 
-/** One of a rider's bikes, with its computed odometer and chain status
- *  (#637). distance_km and chain_due_km are derived on every read, not a
- *  running counter that could drift out of sync with the rides it
- *  describes. */
+/** A rider's bike; distance_km and chain_due_km are derived from its rides on every read, so never drift. */
 export interface Bike {
 	id: number;
 	name: string;
@@ -11,13 +8,9 @@ export interface Bike {
 	retired_at: string | null;
 	distance_km: number;
 	chain_interval_km: number;
-	/** Km remaining before the chain reminder fires — negative once the
-	 *  interval has been exceeded. */
+	/** Km left before the chain reminder fires; negative once the interval is exceeded. */
 	chain_due_km: number;
-	/** Cumulative figures for the per-bike comparison view (#731) — the same
-	 *  honest, Strava/Garmin-Gear-style totals rather than a constructed
-	 *  "which bike is faster" score (speed is too route/wind-dependent to
-	 *  attribute fairly to the bike). */
+	/** Plain totals for the per-bike comparison; no "faster bike" score, as speed depends on route and wind. */
 	ride_count: number;
 	moving_seconds: number;
 	elevation_gain_meters: number;

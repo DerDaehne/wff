@@ -13,8 +13,7 @@ export async function listPasskeys(): Promise<Passkey[]> {
 	return res.json();
 }
 
-// go-webauthn wraps the spec options in {"publicKey": ...} — same shape
-// $lib/webauthn.ts already unwraps for invite registration/login.
+// go-webauthn wraps the spec options in {"publicKey": ...}; @simplewebauthn/browser wants the inner object.
 interface PublicKeyWrapper<T> {
 	publicKey: T;
 }

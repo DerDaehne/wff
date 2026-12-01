@@ -10,11 +10,7 @@
 </script>
 
 <script lang="ts">
-	// Rekta's "go to" palette (docs/navigation.md, .rk-palette): one list to go to
-	// a place or run a command. It rises from the app bar; typing filters (each
-	// word must start a word of an entry or its keywords), ↑ ↓ move, Enter runs,
-	// Escape first clears the text, then closes. Ctrl/Cmd+K toggles it anywhere.
-	// The app bar's button opens it through popovertarget="palette".
+	// Rekta's "go to" palette: each typed word must start a word of an entry or its keywords.
 	import { goto } from '$app/navigation';
 
 	let { entries }: { entries: PaletteEntry[] } = $props();
@@ -44,17 +40,14 @@
 		if (ev.key === 'ArrowDown') active = Math.min(active + 1, shown.length - 1);
 		else if (ev.key === 'ArrowUp') active = Math.max(active - 1, 0);
 		else if (ev.key === 'Enter' && shown[active]) run(shown[active]);
-		// With text in the field, Escape only clears it; the popover's own
-		// Escape closes it the next time.
+		// With text in the field, Escape only clears it; the popover's own Escape closes it the next time.
 		else if (ev.key === 'Escape' && query) query = '';
 		else return;
 		ev.preventDefault();
 	}
 
 	function ontoggle(ev: ToggleEvent) {
-		// The opener says the palette is open, and Rekta's app bar holds its
-		// press tint meanwhile (navigation.md, "A control whose surface is
-		// open"): popovertarget alone sets no attribute (Rekta feedback #1949).
+		// popovertarget sets no aria-expanded, and Rekta's app bar keeps its press tint only while the opener has it.
 		for (const opener of document.querySelectorAll('[popovertarget="palette"]'))
 			opener.setAttribute('aria-expanded', String(ev.newState === 'open'));
 		if (ev.newState !== 'open') return;

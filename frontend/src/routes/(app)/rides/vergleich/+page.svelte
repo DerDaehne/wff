@@ -13,11 +13,7 @@
 	} from '$lib/rides';
 	import { ApiError } from '$lib/api';
 
-	// Ride-vs-ride comparison (#595): two whole activities side by side, plus
-	// each side's wind context so a slower split doesn't quietly get blamed on
-	// fitness when it was headwind. Deliberately not a same-route/segment
-	// matcher — Laps (#589) carry no name or geo-matching, that's a separate,
-	// much larger feature this ticket doesn't build.
+	// Each ride's wind beside it, so a headwind isn't taken for lost fitness; whole rides only (laps lack geo).
 	let viewState: 'loading' | 'error' | 'ready' = $state('loading');
 	let errorMessage = $state('');
 	let rideA: ActivitySummary | null = $state(null);
@@ -64,8 +60,7 @@
 				return;
 			}
 			viewState = 'ready';
-			// Best-effort, same as the ride-detail page: a ride not yet enriched
-			// still compares fine, just without wind context on that side.
+			// Best effort: a ride not yet enriched still compares, just without wind on that side.
 			getActivityWeather(idA)
 				.then((w) => (weatherA = w))
 				.catch(() => {});
@@ -97,8 +92,7 @@
 		['⌀ Puls', bpm(rideA.avg_heart_rate), bpm(rideB.avg_heart_rate)],
 		['Wind', windLabel(weatherA), windLabel(weatherB)]
 	]}
-	<!-- Rekta hairline rows, one figure per row, the two rides side by side:
-	     content over chrome, no box around the comparison. -->
+	<!-- One figure per row, the two rides side by side, no box around the comparison. -->
 	<ul class="rk-rows compare">
 		<li class="head">
 			<span></span>

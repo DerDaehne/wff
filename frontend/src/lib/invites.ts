@@ -1,7 +1,6 @@
 import { apiFetch } from './api';
 
-/** A single-use, 72h registration link (#702) — any signed-in rider can mint
- *  one, there is no admin role. `token` is only ever returned here, once. */
+/** A single-use 72 h registration link any signed-in rider can mint; `token` is returned only here, once. */
 export interface CreatedInvite {
 	token: string;
 	expires_at: string;

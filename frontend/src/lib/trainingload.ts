@@ -9,8 +9,7 @@ export interface DayLoad {
 	tsb: number;
 }
 
-/** A tip says what to do (action) and why (reason) — an empty action means
- *  the data does not support advice yet, and only the reason is shown (#603). */
+/** An empty action means the data does not support advice yet; only the reason is shown. */
 export interface Insight {
 	action: string;
 	reason: string;
@@ -20,16 +19,14 @@ export interface Insight {
 export interface TrainingLoad {
 	series: DayLoad[];
 	insights: Insight[];
-	/** "How am I doing?" in plain language — same shape as a ride's story, so
-	 *  the dashboard and the ride detail present it identically (#602). */
+	/** "How am I doing?" in a ride story's shape, so the dashboard and the ride detail present it alike. */
 	status: RideStory;
 }
 
 export async function getTrainingLoad(): Promise<TrainingLoad> {
 	const res = await apiFetch('/api/training-load');
 	const data = await res.json();
-	// Go's JSON encoding renders a nil slice as `null`, not `[]` — no
-	// activities yet (or none with a computable TSS) hits this.
+	// Go encodes a nil slice as null, not []: no rides yet (or none with a TSS) hits this.
 	return {
 		series: data.series ?? [],
 		insights: data.insights ?? [],

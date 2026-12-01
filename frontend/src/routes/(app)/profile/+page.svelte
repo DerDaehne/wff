@@ -58,9 +58,7 @@
 		loadPasskeys();
 	});
 
-	// Passkeys (#754 follow-up): manage additional passkeys — add, list,
-	// delete. Loaded independently of the settings form above so one failing
-	// doesn't block the other.
+	// Loaded apart from the settings form, so one failing doesn't block the other.
 	let passkeys: Passkey[] = $state([]);
 	let passkeysState: 'loading' | 'ready' | 'error' = $state('loading');
 	let newPasskeyName = $state('');
@@ -124,9 +122,7 @@
 			passkeys = passkeys.filter((p) => p.id !== id);
 			await refocus();
 		} catch (err) {
-			// 409 is the one error case a rider can actually cause here (trying
-			// to delete their last passkey) — worth a real translation; every
-			// other case is unexpected enough that the raw message is fine.
+			// 409 (deleting the last passkey) is the one error a rider can cause here; it gets a real sentence.
 			deletePasskeyError =
 				err instanceof ApiError && err.status === 409
 					? 'Das ist dein letzter Passkey — ohne ihn kämst du nicht mehr rein. Erst einen weiteren hinzufügen, dann diesen löschen.'
@@ -136,7 +132,7 @@
 		}
 	}
 
-	// Einladung erstellen (#702): jede registrierte Person, keine Admin-Rolle.
+	// Any registered rider can invite; there is no admin role.
 	let inviteUsername = $state('');
 	let inviteDisplayName = $state('');
 	let inviteBusy = $state(false);
@@ -156,9 +152,7 @@
 			inviteUsername = '';
 			inviteDisplayName = '';
 		} catch (err) {
-			// 409 (Nutzername vergeben) ist der einzige Fehlerfall, den jemand
-			// beim Ausfüllen selbst auslösen kann — verdient eine echte
-			// Übersetzung statt der rohen (englischen) Backend-Meldung.
+			// 409 (username taken) is the one error a rider can cause here: a real sentence, not the raw English message.
 			inviteError =
 				err instanceof ApiError && err.status === 409
 					? 'Dieser Nutzername ist schon vergeben.'
@@ -190,8 +184,7 @@
 		});
 	}
 
-	// Only offer what the field doesn't already say — repeating the value the
-	// rider just typed back at them as a "suggestion" is noise.
+	// Only offer what the field doesn't already say: the rider's own value back as a "suggestion" is noise.
 	function offer(estimate: Estimate | null, current: number | ''): boolean {
 		return estimate !== null && estimate.value !== current;
 	}
@@ -227,10 +220,7 @@
 		<p role="alert">{errorMessage}</p>
 	{/if}
 {:else}
-	<!-- A Rekta panorama (layout.md, #1115): the profile's sections side by
-	     side on a wide screen, stacked on a phone. The first one is the
-	     overview: who you are, what the app is still missing, where to go
-	     from here. -->
+	<!-- Rekta panorama: side by side on a wide screen, stacked on a phone; the first section is the overview. -->
 	<div class="rk-panorama" aria-labelledby="profile-title" use:panorama>
 		<section class="rk-sec" aria-labelledby="profile-title">
 			<header class="head">
@@ -238,8 +228,7 @@
 				<h1 class="rk-title" id="profile-title">{displayName}</h1>
 			</header>
 			{#if gaps.length > 0}
-				<!-- What the app cannot tell yet, and the ride that would change it
-		     (#612): missing prerequisites, so Rekta's warning tiles. -->
+				<!-- Missing prerequisites, so Rekta's warning tiles. -->
 				<h2 class="rk-group">Was die App noch nicht über dich weiß</h2>
 				<p class="sub">
 					Kein Test-Modus, kein Knopf während der Fahrt — die Fahrt normal hochladen genügt, den
@@ -256,8 +245,7 @@
 				</div>
 			{/if}
 
-			<!-- Places below the profile open as tiles (Rekta: a tile that opens is a
-	     link to a place). -->
+			<!-- Places below the profile open as tiles (Rekta: a tile that opens is a link to a place). -->
 			<h2 class="rk-group">Mehr</h2>
 			<div class="rk-tiles" use:grid>
 				<a class="rk-tile rk-w2" href={resolve('/(app)/raeder')} style="--rk-i: 0">
@@ -594,8 +582,7 @@
 		margin-top: var(--rk-space-xs);
 	}
 
-	/* Under a section title Rekta sets the space above (layout.md, "A
-	   section's space": the title stands space-l from what follows). */
+	/* No top margin: Rekta sets a section title's space-l to what follows. */
 	.sub {
 		max-width: 60ch;
 		margin-bottom: var(--rk-space-m);

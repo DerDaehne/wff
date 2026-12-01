@@ -1,6 +1,6 @@
 import type { RideStatement } from './rides';
 
-/** One heart-rate band with the time spent in it (#621). */
+/** One heart-rate band with the time spent in it. */
 export interface Zone {
 	key: string;
 	name: string;
@@ -13,16 +13,13 @@ export interface ZoneDistribution {
 	zones: Zone[];
 	total_seconds: number;
 	statements: RideStatement[];
-	/** True when these zones come from an observed maximum heart rate instead
-	 *  of a real threshold test (#624) — a looser stand-in the UI must say so
-	 *  about. */
+	/** Zones from an observed maximum heart rate, not a threshold test: a looser stand-in the UI must name. */
 	assumed?: boolean;
 }
 
 export const emptyZones: ZoneDistribution = { zones: [], total_seconds: 0, statements: [] };
 
-/** One band's colour key and share — the trimmed view a list row needs
- *  (#633), without the names/meanings a detail card carries. */
+/** A band's key and share: the trimmed view a list row needs, without names and meanings. */
 export interface ZoneShare {
 	key: string;
 	share: number;
@@ -30,12 +27,11 @@ export interface ZoneShare {
 
 export interface ZoneShares {
 	zones: ZoneShare[];
-	/** Same meaning as ZoneDistribution.assumed (#624). */
+	/** Same meaning as ZoneDistribution.assumed. */
 	assumed?: boolean;
 }
 
-/** The bands' names by key, as analyze/zones.go names them — a list row only
- *  gets keys and shares (#633). */
+/** Band names by key as the backend's analyze/zones.go has them: a list row gets only keys and shares. */
 const zoneNames: Record<string, string> = {
 	recovery: 'Ganz locker',
 	endurance: 'Grundlage',
@@ -44,8 +40,7 @@ const zoneNames: Record<string, string> = {
 	vo2: 'Ganz hart'
 };
 
-/** Each band's place in WFF's colour code, cool to warm: `--rk-series-N` in
- *  app.css, `data-rk-code` on a Rekta tag (ADR adr-005-wff-pulszonen-farbcode). */
+/** Each band's colour code, cool to warm: `--rk-series-N` in app.css, `data-rk-code` on a Rekta tag. */
 export const zoneCode: Record<string, number> = {
 	recovery: 1,
 	endurance: 2,
@@ -54,9 +49,7 @@ export const zoneCode: Record<string, number> = {
 	vo2: 5
 };
 
-/** A ride's character in words, for the ride list: the band it spent most
- *  time in, plus how much was at threshold or harder ("meist Grundlage ·
- *  12 % hart"). The words say it; the zone strip beside them only shows it. */
+/** The ride's main band and its share at threshold or harder, in words: "meist Grundlage · 12 % hart". */
 export function zoneCharacter(z: ZoneShares): string {
 	const main = z.zones.reduce((a, b) => (b.share > a.share ? b : a));
 	const hard = z.zones

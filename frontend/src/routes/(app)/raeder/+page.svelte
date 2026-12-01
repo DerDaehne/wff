@@ -25,9 +25,7 @@
 	let newName = $state('');
 	let busy = $state(false);
 
-	// Backfill for rides uploaded before a bike existed, or without an active
-	// bike set (#637/#729) — one at a time would be needless friction for
-	// whatever a rider's history has accumulated.
+	// Bulk backfill for rides from before a bike existed or without an active bike: one by one would be friction.
 	let selectedIds: Set<number> = $state(new Set());
 	let assignBikeId: number | '' = $state('');
 	let assignBusy = $state(false);
@@ -103,8 +101,7 @@
 			const assigned = selectedIds;
 			unassigned = unassigned.filter((a) => !assigned.has(a.id));
 			selectedIds = new Set();
-			// Distance/ride counts just moved between bikes — refresh the
-			// comparison figures rather than let them go stale until reload.
+			// Distance and ride counts just moved between bikes: refresh the comparison instead of leaving it stale.
 			bikeList = await listBikes();
 		} catch (err) {
 			assignError = err instanceof ApiError ? err.message : 'Zuweisung ist fehlgeschlagen.';
@@ -126,9 +123,7 @@
 		nichts auswählen.
 	</p>
 
-	<!-- Rekta rows: the bike's state as a tag (a square and a word), its
-	     actions as buttons with a verb. The active bike is "active" in Rekta's
-	     sense (info); a chain past its interval waits for you (warning). -->
+	<!-- The active bike is "active" in Rekta's sense (info); a chain past its interval waits (warning). -->
 	<ul class="rk-rows bikes">
 		{#each bikeList as bike (bike.id)}
 			<li>
@@ -197,8 +192,7 @@
 		</button>
 	</form>
 
-	<!-- Comparison (#731): honest cumulative figures, same as Strava/Garmin
-	     Gear, deliberately not a constructed "which bike is faster" score. -->
+	<!-- Plain cumulative figures, deliberately no "which bike is faster" score. -->
 	{#if bikeList.length > 0}
 		<section class="sec">
 			<h2 class="rk-group">Vergleich</h2>
@@ -242,8 +236,7 @@
 		</section>
 	{/if}
 
-	<!-- Backfill for the initial rollout (#729): rides from before this bike
-	     existed, or uploaded without an active bike set. -->
+	<!-- Rides from before a bike existed, or uploaded without an active bike set. -->
 	{#if unassigned.length > 0}
 		<section class="sec">
 			<h2 class="rk-group">Fahrten ohne Rad</h2>

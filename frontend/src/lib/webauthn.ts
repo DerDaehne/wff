@@ -1,9 +1,7 @@
 import { startAuthentication, startRegistration, WebAuthnError } from '@simplewebauthn/browser';
 import { apiFetch, ApiError } from './api';
 
-// go-webauthn wraps the spec options in {"publicKey": ...} — same top-level
-// shape `navigator.credentials.create()/.get()` itself expects — but
-// @simplewebauthn/browser wants just the inner object.
+// go-webauthn wraps the spec options in {"publicKey": ...}; @simplewebauthn/browser wants the inner object.
 interface PublicKeyWrapper<T> {
 	publicKey: T;
 }
@@ -45,10 +43,7 @@ export async function logout(): Promise<void> {
 }
 
 export async function whoAmI(): Promise<{ user_id: number } | null> {
-	// A network failure (e.g. offline, app shell served from the SW cache)
-	// is treated the same as "not logged in" here — the alternative would
-	// be a third UI state just for "can't tell," which isn't worth it for
-	// what's meant to be a basic offline shell, not full offline sessions.
+	// Offline counts as "not logged in": a third "can't tell" state isn't worth it for a basic offline shell.
 	try {
 		const res = await fetch('/api/me');
 		if (!res.ok) return null;
@@ -58,7 +53,6 @@ export async function whoAmI(): Promise<{ user_id: number } | null> {
 	}
 }
 
-/** Human-readable message for the invite/login form's error state. */
 export function friendlyAuthError(err: unknown): string {
 	if (err instanceof WebAuthnError) {
 		if (err.code === 'ERROR_CEREMONY_ABORTED') {

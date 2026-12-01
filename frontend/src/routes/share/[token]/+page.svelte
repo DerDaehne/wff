@@ -32,8 +32,7 @@
 	}
 </script>
 
-<!-- A shared ride for someone without an account: the day as title, its
-     figures as Rekta tiles, on the ground (no card). -->
+<!-- For someone without an account: the day as title, its figures as Rekta tiles, no card. -->
 <main class="rk-place share">
 	{#if viewState === 'loading'}
 		<p>Lädt…</p>

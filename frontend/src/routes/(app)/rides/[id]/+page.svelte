@@ -32,17 +32,7 @@
 	import { confirm, pivot } from '$lib/rekta/rekta.js';
 	import { toast } from '$lib/toast';
 
-	// maplibre-gl's own worker-URL construction is a runtime string template
-	// (`new URL('./maplibre-gl-worker.mjs', import.meta.url)`), which Vite's
-	// static import analysis can't follow — the worker chunk never gets
-	// emitted and the browser requests a URL that doesn't exist. So point
-	// MapLibre at a URL Vite does emit.
-	//
-	// It has to be `?worker&url`, not plain `?url`: the dist worker is not
-	// self-contained, it imports `./maplibre-gl-shared.mjs`. Plain `?url`
-	// copies only the one file, so that sibling import 404s at runtime and
-	// the worker dies silently — no map error event, no tile requests, just
-	// an empty canvas. `?worker` bundles the worker with its dependencies.
+	// Vite can't follow MapLibre's runtime worker URL; ?worker (not just ?url) also bundles the worker's imports.
 	setWorkerUrl(maplibreWorkerUrl);
 
 	let viewState: 'loading' | 'error' | 'ready' = $state('loading');
@@ -50,17 +40,12 @@
 	let samples: Sample[] = $state([]);
 	let weather: WeatherSummary | null = $state(null);
 	let story: RideStory | null = $state(null);
-	// Splits (#589): only some devices/rides have laps (manual button press or
-	// auto-lap) — an empty list means "no splits", not an error, so the panel
-	// just doesn't render rather than showing an empty table.
+	// Only some devices record laps; an empty list means no splits, so the panel just doesn't render.
 	let laps: Lap[] = $state([]);
 	let mapContainer: HTMLDivElement = $state()!;
 	let map: Map | null = null;
 
-	// Sections instead of one long scroll (#650, refinement of #646) — Karte
-	// and Analyse stay mounted (hidden, not destroyed) rather than behind an
-	// {#if}: the map is expensive to tear down and recreate, and the charts
-	// have nothing to lose by staying alive off-screen either.
+	// Karte and Analyse stay mounted, only hidden: the map is expensive to tear down and recreate.
 	let activeTab: 'uebersicht' | 'karte' | 'analyse' = $state('uebersicht');
 	const allTabs = [
 		{ key: 'uebersicht', label: 'Übersicht' },
@@ -72,8 +57,7 @@
 		return { destroy: strip.destroy };
 	}
 
-	// Share status (#641): loaded best-effort alongside the story, since a
-	// ride still renders fine without knowing whether it's shared yet.
+	// Best effort: a ride renders fine without knowing whether it's shared.
 	let shareStatus: ShareStatus | null = $state(null);
 	let shareBusy = $state(false);
 	let shareUrl = $derived.by(() => {
@@ -102,10 +86,7 @@
 	let deleteBusy = $state(false);
 	let deleteError = $state('');
 
-	// Which bike this ride is credited to, correctable after the fact (#730)
-	// — upload time only ever sets it automatically from the active bike
-	// (#637). All bikes are offered, retired ones included: fixing a mistake
-	// might mean attributing the ride to a bike the rider no longer owns.
+	// All bikes are offered, retired ones too: fixing a mistake may credit a bike the rider no longer owns.
 	let bikeList: Bike[] = $state([]);
 	let currentBikeId: number | null = $state(null);
 	let bikeBusy = $state(false);
@@ -126,10 +107,6 @@
 		}
 	}
 
-	// Irreversible (#701) — everything derived from the ride goes with it,
-	// same as the confirm-then-cascade pattern the CLI's user-delete already
-	// uses. The button is framed in the error colour (Rekta forms.md, the
-	// destructive button).
 	async function deleteRide() {
 		const label = story?.subtitle ? `Fahrt vom ${story.subtitle}` : 'diese Fahrt';
 		// Rekta's question sheet; keeping the ride is the safe, focused answer.
@@ -158,9 +135,7 @@
 		toast('Link kopiert');
 	}
 
-	// MapLibre paint properties take a resolved colour, not a CSS custom
-	// property — `var(--x)` works fine in a plain style attribute (the legend
-	// bar below) but not here.
+	// MapLibre paint takes a resolved colour, not var(--x), so the token is read here and follows the scheme.
 	function cssColor(variable: string, fallback: string): string {
 		return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
 	}
@@ -169,9 +144,7 @@
 		return cssColor('--rk-accent', '#010205');
 	}
 
-	// A bright map inside a dark page is the one thing that still looked pasted
-	// on. OpenFreeMap ships a dark style ("fiord") next to the light one, same
-	// tiles, no key — so the map follows the colour scheme like everything else.
+	// OpenFreeMap's dark style ("fiord", same tiles, no key), so the map follows the colour scheme like the page.
 	function mapStyleUrl(): string {
 		// A theme chosen in the app (Rekta prefs, data-theme) wins over the system.
 		const chosen = document.documentElement.dataset.theme;
@@ -185,8 +158,7 @@
 		return values.some((v) => v !== null);
 	}
 
-	// Elapsed minutes since the first sample — a real time axis instead of a
-	// bare array index.
+	// Elapsed minutes since the first sample: a real time axis, not an array index.
 	let elapsedMinutes = $derived.by(() => {
 		if (samples.length === 0) return [];
 		const start = new Date(samples[0].time).getTime();
@@ -198,9 +170,7 @@
 		return `${formatDecimal(mps * 3.6, 1)} km/h`;
 	}
 
-	// formatDuration (rides.ts) only shows whole minutes, fine for a ride but
-	// not for a lap — an auto-lap or a quick button press can be well under a
-	// minute, and "0 min" reads as broken rather than short.
+	// formatDuration shows whole minutes; a lap can be well under one, and "0 min" reads as broken.
 	function formatLapTime(seconds: number): string {
 		return seconds < 60 ? `${seconds} s` : formatDuration(seconds);
 	}
@@ -216,19 +186,14 @@
 
 	let hasElevation = $derived(hasAnyValue(samples.map((s) => s.altitude_meters)));
 
-	// Belastung (TSS) and Intensität (IF) are the two figures on this page a
-	// hobbyist can't read cold — promoted out of the grid into their own
-	// bands instead of sitting as one more tile among distance and speed
-	// (Nocturne v2). Matched by label since detail_stats is a flat,
-	// backend-ordered list with no machine key on the frontend (#735).
+	// TSS and IF get their own bands (hard to read cold), matched by label as detail_stats has no key.
 	let detailStats: RideStat[] = $derived.by(() => story?.detail_stats ?? []);
 	let tssStat: RideStat | null = $derived(detailStats.find((s) => s.label === 'Belastung') ?? null);
 	let ifStat: RideStat | null = $derived(
 		detailStats.find((s) => s.label.startsWith('Intensität')) ?? null
 	);
 	let gridStats: RideStat[] = $derived(detailStats.filter((s) => s !== tssStat && s !== ifStat));
-	// IF already lives on a real 0–~1.2 scale (1.0 = riding exactly at
-	// threshold) — a genuine position to mark, not a fabricated percentage.
+	// IF is on a real 0–~1.2 scale (1.0 = at threshold): a genuine position to mark, not a made-up percentage.
 	let ifShare = $derived(
 		ifStat ? Math.max(0, Math.min(1, parseFloat(ifStat.value.replace(',', '.')))) : 0
 	);
@@ -238,25 +203,18 @@
 	let showPower = $derived(hasPower);
 	let showHeartRate = $derived(!hasPower && hasHeartRate);
 
-	// Kept together (not two independent filters) so a coordinate and its
-	// sample — power/heart-rate/time, needed for the colour-coded track below
-	// — never drift out of sync with each other.
+	// One filter for coordinate and sample, so the colour-coded track's values never drift from their points.
 	let trackSamples = $derived(
 		samples.filter(
 			(s): s is Sample & { lat: number; lon: number } => s.lat !== null && s.lon !== null
 		)
 	);
 	let gpsCoords = $derived(trackSamples.map((s) => [s.lon, s.lat] as [number, number]));
-	// A ride without a position (on a trainer, #1957) has no map: the Karte
-	// facet goes rather than standing there with two empty messages. The
-	// samples are in before the page renders, so it never comes and goes.
+	// No position (a trainer ride), no map: no Karte facet; samples load before render, so it never flickers.
 	let hasMap = $derived(gpsCoords.length > 1);
 	let tabs = $derived(hasMap ? allTabs : allTabs.filter((t) => t.key !== 'karte'));
 
-	// Strecke einfärben nach Tempo/Puls/Leistung (#653): which metric currently
-	// colours the track, chosen once the ride's samples say what it recorded
-	// (power preferred over heart rate — same priority as the Analyse tab's
-	// showPower/showHeartRate), 'none' being the plain single-colour line.
+	// The metric colouring the track, from what the samples recorded (power before heart rate, as in Analyse).
 	type ColorMetric = 'none' | 'speed' | 'power' | 'heart_rate';
 	let colorMetric: ColorMetric = $state('none');
 	let mapReady = $state(false);
@@ -285,11 +243,7 @@
 		return 2 * R * Math.asin(Math.sqrt(h));
 	}
 
-	// The value a segment (between two consecutive track points) is coloured
-	// by. Speed comes from GPS distance/time rather than a recorded field —
-	// samples don't carry one. A implausible spike (>120 km/h) is a GPS
-	// glitch, not a descent, and gets dropped rather than compressing the
-	// whole ramp into its shadow.
+	// Speed from GPS distance and time (samples carry none); over 120 km/h is a GPS glitch, not a descent.
 	function segmentValue(
 		metric: ColorMetric,
 		a: (typeof trackSamples)[number],
@@ -323,12 +277,7 @@
 		geometry: { type: 'LineString'; coordinates: [number, number][] };
 	};
 
-	// The stretches actually drawn by value — gaps in the chosen metric
-	// (sensor dropout) simply have no feature here, so the plain track layer
-	// underneath shows through rather than a fabricated value. A stretch is
-	// about 15 s at its mean: power and heart rate flicker from second to
-	// second, and a width per one-second segment drew as hatching, not as a
-	// line that swells where the effort was.
+	// ~15 s stretches: power and pulse flicker per second, and per-second widths drew as hatching.
 	const STRETCH_MS = 15_000;
 	function stretchesByValue(metric: ColorMetric, track: typeof trackSamples): StretchFeature[] {
 		const features: StretchFeature[] = [];
@@ -353,6 +302,7 @@
 			const a = track[i];
 			const b = track[i + 1];
 			const value = segmentValue(metric, a, b);
+			// A gap (sensor dropout) gets no feature, so the plain track shows through.
 			if (value === null) {
 				close();
 				continue;
@@ -370,9 +320,7 @@
 		return features;
 	}
 
-	// 5th/95th percentile, not the raw min/max — one leftover GPS-speed
-	// outlier or a single missed heartbeat reading would otherwise wash out
-	// the whole ramp for every other, plausible segment.
+	// 5th/95th percentile, not min/max: one GPS outlier or missed heartbeat would wash out the whole ramp.
 	function valueRange(values: number[]): { lo: number; hi: number } {
 		const sorted = [...values].sort((x, y) => x - y);
 		const lo = percentile(sorted, 0.05);
@@ -394,10 +342,7 @@
 		return '';
 	}
 
-	// Temperature only. The average headwind that used to sit here is the
-	// hourly figure that cancels itself out on an out-and-back — it showed
-	// "0.1 m/s Gegenwind" right above a card saying 50 % of the ride was into
-	// a 5.5 m/s wind (#606). Wind is the story's job now, per heading.
+	// Temperature only: an average headwind cancels out on an out-and-back; wind is the story's job, per heading.
 	let conditions = $derived.by(() => {
 		if (!weather || weather.buckets_enriched === 0) return [];
 		if (weather.avg_temperature_celsius == null) return [];
@@ -414,8 +359,7 @@
 					? 'heart_rate'
 					: 'speed';
 			viewState = 'ready';
-			// Both are best-effort: a ride not yet enriched (or without power
-			// data) still shows its map and curves rather than an error.
+			// Best effort: a ride not yet enriched still shows its map and curves rather than an error.
 			getActivityStory(activityId)
 				.then((s) => (story = s))
 				.catch(() => {});
@@ -440,10 +384,7 @@
 		}
 	});
 
-	// The `.map` div only exists in the DOM once viewState is 'ready' *and*
-	// gpsCoords has data (see template) — bind:this only fires after that
-	// render, so map creation has to react to mapContainer actually showing
-	// up rather than run inline in onMount right after the fetch resolves.
+	// The map div renders only once ready with GPS data, so map creation reacts to mapContainer, not onMount.
 	$effect(() => {
 		if (map || gpsCoords.length < 2 || !mapContainer) return;
 		map = new Map({
@@ -465,24 +406,15 @@
 				id: 'track',
 				type: 'line',
 				source: 'track',
-				// MapLibre takes a colour string, not a CSS variable, so the token
-				// has to be resolved here — otherwise the track keeps the light
-				// scheme's teal on a dark map.
 				paint: { 'line-color': trackColor(), 'line-width': 3 }
 			});
 			mapReady = true;
 		});
 	});
 
-	// The colour-coded overlay (#653): drawn on top of the plain 'track' layer
-	// rather than replacing it, so a gap in the chosen metric just shows the
-	// plain line through instead of a hole. Removed and rebuilt from scratch
-	// on every change rather than patched in place — the paint expression's
-	// colour stops are baked to this metric's own value range, so switching
-	// metric always needs a fresh one anyway.
+	// Over the plain track, so a gap shows the line, not a hole; rebuilt per change, as lo and hi are baked in.
 	$effect(() => {
-		// mapReady first: `map` is not reactive, and an effect that returns
-		// before reading any state never runs again — the overlay never showed.
+		// mapReady first: `map` isn't reactive, and an effect that returns before reading state never reruns.
 		if (!mapReady || !map) return;
 		if (map.getLayer('track-colored')) {
 			map.removeLayer('track-colored');
@@ -493,12 +425,7 @@
 		const { features, lo, hi } = colored;
 		map.addSource('track-colored', {
 			type: 'geojson',
-			// geojson-vt's default simplification tolerance drops geometry below
-			// its threshold per tile-zoom — each segment here is only the
-			// distance between two consecutive samples (often single-digit
-			// metres), short enough that entire stretches of the coloured
-			// overlay silently vanished at a typical fitBounds zoom before this
-			// was set to 0.
+			// geojson-vt's default simplification dropped whole stretches of these metre-short segments.
 			tolerance: 0,
 			data: { type: 'FeatureCollection', features }
 		});
@@ -506,11 +433,7 @@
 			id: 'track-colored',
 			type: 'line',
 			source: 'track-colored',
-			// The value is the line's width, in ink: thin where it was low,
-			// thick where it was high. Rekta has no colour ramp for data (ADR
-			// adr-003-wff-datenfarben-rekta), and on a map the width reads at a
-			// glance just as well. Round ends and joins, so one stretch flows into
-			// the next instead of a step at every seam.
+			// The value as line width in ink, as Rekta has no colour ramp for data; round joins so stretches flow on.
 			layout: { 'line-cap': 'round', 'line-join': 'round' },
 			paint: {
 				'line-color': trackColor(),
@@ -523,16 +446,11 @@
 		map?.remove();
 	});
 
-	// MapLibre sizes its WebGL canvas from the container's on-screen dimensions
-	// at creation time — a container hidden behind the Übersicht/Analyse tabs
-	// is 0×0, so the map would otherwise stay blank forever once the Karte tab
-	// is finally shown. resize() re-reads the now-visible container's size.
+	// A map created behind a hidden tab has a 0×0 canvas and stays blank; resize() re-reads the visible size.
 	$effect(() => {
 		if (activeTab !== 'karte' || !map) return;
 		map.resize();
-		// resize() alone re-reads the canvas size but doesn't recompute the
-		// framing — without this the track stays positioned for a 0×0 viewport
-		// and can render off to one side.
+		// resize() keeps the 0×0 framing, which can leave the track off to one side.
 		map.fitBounds(
 			gpsCoords.reduce((b, c) => b.extend(c), new LngLatBounds(gpsCoords[0], gpsCoords[0])),
 			{ padding: 32, animate: false }
@@ -545,15 +463,11 @@
 {:else if viewState === 'error'}
 	<p role="alert">{errorMessage}</p>
 {:else}
-	<!-- The ride's own title: what kind of ride it was, with the day (and the
-	     weather) as its kicker (Rekta: kicker, one bold title). -->
 	<header class="head">
 		<p class="rk-kicker">{story?.subtitle}{conditions[0] ? ` · ${conditions[0]}` : ''}</p>
 		<h1 class="rk-title">{story?.title || 'Deine Fahrt'}</h1>
 	</header>
 
-	<!-- Übersicht, Karte, Analyse: facets of one ride (#650), Rekta's facet
-	     pivot (rekta.js pivot(): the strip glides, the panel slides in). -->
 	<div class="rk-pivot facets" role="tablist" aria-label="Ansicht wählen" use:facetPivot>
 		{#each tabs as t (t.key)}
 			<button
@@ -575,8 +489,7 @@
 		aria-labelledby="ride-tab-uebersicht"
 		hidden={activeTab !== 'uebersicht'}
 	>
-		<!-- The ride's shape first: a hobbyist reads an elevation profile faster
-		     than any number on the page (Nocturne v2). -->
+		<!-- The ride's shape first: a hobbyist reads an elevation profile faster than any number on the page. -->
 		{#if hasElevation}
 			<div class="elevation-strip">
 				<LineChart
@@ -591,8 +504,6 @@
 			</div>
 		{/if}
 
-		<!-- Every figure the ride has data for (story.detail_stats, the data-dense
-		     variant chosen in #735), as Rekta tiles. -->
 		<section class="rk-tiles figures" aria-label="Kennzahlen">
 			{#if tssStat}
 				<div class="rk-tile rk-w2" style="--rk-i: 0">
@@ -893,8 +804,7 @@
 		margin-bottom: var(--rk-space-s);
 	}
 
-	/* Intensity's position on a tile: the track in the tile's own text colour,
-	   as Rekta draws progress on a tile. */
+	/* Intensity's position on a tile: the track in the tile's text colour, as Rekta draws progress on a tile. */
 	.rk-tile .fact-scale {
 		display: block;
 		height: 4px;

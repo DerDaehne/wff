@@ -1,3 +1,2 @@
-// Token is unknown at build time — this page only ever renders client-side
-// against the SPA fallback shell.
+// The token is unknown at build time: rendered client-side in the SPA fallback shell.
 export const prerender = false;

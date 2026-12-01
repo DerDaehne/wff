@@ -3,8 +3,7 @@
 
 	let { distribution, label }: { distribution: ZoneDistribution; label: string } = $props();
 
-	// Only bands the rider actually spent time in. An empty row explains
-	// nothing and pushes the ones that matter off the screen on a phone.
+	// Only bands with time in them: an empty row explains nothing and pushes the others off a phone's screen.
 	let used = $derived(distribution.zones.filter((z) => z.seconds > 0));
 
 	function time(seconds: number): string {
@@ -18,9 +17,7 @@
 	}
 </script>
 
-<!-- One Rekta meter per zone, cool to warm. The meter's fill and the square of
-     the zone's tag carry its colour code (ADR adr-005-wff-pulszonen-farbcode):
-     the colour a rider knows from their device, the word for everyone. -->
+<!-- A meter per zone: its colour for riders who know it from their device, the word for everyone. -->
 <figure class="zones">
 	<figcaption class="rk-sr">{label}</figcaption>
 	{#if distribution.assumed}
@@ -56,8 +53,7 @@
 <style>
 	.zones {
 		margin: 0;
-		/* Same measure as the panel's intro text, so the share stays near its
-		   bar. */
+		/* Same measure as the panel's intro text, so the share stays near its bar. */
 		max-width: 60ch;
 	}
 

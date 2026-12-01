@@ -18,9 +18,7 @@
 	let errorMessage = $state('');
 	let primaryMetric = $state('distance');
 
-	// Ride-vs-ride comparison (#595): a lightweight selection mode rather than
-	// a permanent checkbox on every row — most visits to this list never
-	// compare anything.
+	// A selection mode, not a checkbox on every row: most visits to this list never compare anything.
 	let compareMode = $state(false);
 	let selectedIds: number[] = $state([]);
 
@@ -44,8 +42,7 @@
 		return [{ metric: 'load', value: ride.training_stress_score.toFixed(0), label: 'Belastung' }];
 	}
 
-	// A ride on a trainer (#1957) has no km and no speed: time, pulse and
-	// load, in the order of its own tiles.
+	// A trainer ride has no km and no speed: time, pulse and load, in the order of its own tiles.
 	function indoorFigures(ride: ActivitySummary): Figure[] {
 		const figures = [
 			{ metric: 'duration', value: formatDuration(ride.moving_seconds), label: 'Dauer' }
@@ -75,9 +72,7 @@
 		return [...figures, ...loadFigure(ride)];
 	}
 
-	// The same order the ride's own hero uses (#616) — the list and the detail
-	// view must not disagree about what matters. Figures a ride has no value
-	// for are dropped, so a preference never leaves a gap.
+	// The ride hero's order, so list and detail agree; missing figures drop out, so no preference leaves a gap.
 	function figuresFor(ride: ActivitySummary): Figure[] {
 		if (ride.indoor) return indoorFigures(ride);
 		const figures = outdoorFigures(ride);
@@ -110,9 +105,7 @@
 		});
 	}
 
-	// Grouped by month so a growing history has an anchor to scroll against
-	// (#635) — rides arrive newest-first from the backend, so a linear scan
-	// keeping the running group open is enough, no separate sort needed.
+	// By month, as an anchor in a long history; rides arrive newest-first, so one linear scan groups them.
 	let monthGroups = $derived.by(() => {
 		const out: { key: string; label: string; rides: ActivitySummary[] }[] = [];
 		for (const ride of rides) {
@@ -165,8 +158,7 @@
 	{#each monthGroups as group (group.key)}
 		<section class="month">
 			<h2 class="rk-kicker">{group.label}</h2>
-			<!-- Rekta hairline rows: the row is the link (it tilts back where it is
-			     pressed, data-rk-press); in compare mode a checkbox leads it. -->
+			<!-- The row is the link (it tilts back where pressed); in compare mode a checkbox leads it. -->
 			<ul class="rk-rows">
 				{#each group.rides as ride (ride.id)}
 					<li>
@@ -191,10 +183,7 @@
 								{#if ride.indoor}<span class="rk-tag">drinnen</span>{/if}
 								{#if ride.is_shared}<span class="rk-tag">geteilt</span>{/if}
 							</span>
-							<!-- The ride's character in words (#633), right under the date, and
-							     its zones as a share bar in their colour code (ADR
-							     adr-005-wff-pulszonen-farbcode): the words say it, the strip only
-							     shows it, so screen readers skip it. -->
+							<!-- The character in words; the zone strip only shows it, so screen readers skip it. -->
 							{#if ride.zones && ride.zones.zones.some((z) => z.share > 0)}
 								<span class="rk-meta"
 									>{zoneCharacter(ride.zones)}{ride.zones.assumed ? ' (geschätzt)' : ''}</span
@@ -205,8 +194,6 @@
 									{/each}
 								</span>
 							{/if}
-							<!-- Same order as the ride's own figures: list and detail agree on
-							     what matters. -->
 							<span class="figures">
 								{#each figuresFor(ride) as figure (figure.metric)}
 									<span class="figure">
@@ -248,8 +235,7 @@
 		flex: none;
 	}
 
-	/* The whole row is the link: date, character and figures stacked, the
-	   same structure for every ride whatever its figures (#643). */
+	/* The whole row is the link: date, character and figures stacked, the same for every ride. */
 	.ride {
 		display: grid;
 		gap: 2px;

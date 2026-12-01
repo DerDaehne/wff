@@ -21,8 +21,7 @@
 	}
 </script>
 
-<!-- Rekta: no card around a form; a kicker, the one title, the field and the
-     primary action on the ground. -->
+<!-- Rekta: no card around a form; a kicker, the one title, the field and the primary action. -->
 <main class="rk-place auth">
 	<form onsubmit={login}>
 		<p class="rk-kicker">WFF — wir fahren Fahrrad</p>

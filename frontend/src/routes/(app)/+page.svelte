@@ -25,10 +25,7 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { panorama, pivot } from '$lib/rekta/rekta.js';
 
-	// 'no-activities' (upload something) and 'no-training-load' (activities
-	// exist, but none has a computed TSS — almost always missing FTP/LTHR in
-	// the profile, not actually "nothing uploaded") are deliberately distinct:
-	// they need different, accurate messages.
+	// 'no-training-load': rides exist but none has a TSS (usually no FTP/LTHR yet), unlike 'no-activities'.
 	let viewState: 'loading' | 'no-activities' | 'no-training-load' | 'error' | 'ready' =
 		$state('loading');
 	let series: DayLoad[] = $state([]);
@@ -38,18 +35,10 @@
 	let progress = $state<Progress | null>(null);
 	let activities: ActivitySummary[] = $state([]);
 
-	// The merged "Wirst du besser?" section (Nocturne v3, direction B): one
-	// pill row picks which of six figures the chart below shows — the four
-	// weekly Week fields, plus the two figures ("Puls-Effizienz", "Leistung")
-	// that used to be their own separate panels with their own empty charts.
-	// Folding them together means every pill always has a chart frame to
-	// land in, instead of three sections where two are usually a heading, a
-	// paragraph and a placeholder.
+	// The pills share one chart frame, so no figure gets a panel of its own that is mostly a placeholder.
 	type PillKey = ProgressMetricKey | 'endurance' | 'power';
 	let activePill: PillKey = $state('avg_speed_kmh');
-	// The figure the rider chose in the profile (#616). In a trainer winter
-	// (#1958) km and speed say nothing about the training, so the weeks open on
-	// their time instead, unless time or load was the choice anyway.
+	// The profile's choice; in a trainer winter km and speed say nothing, so the weeks open on time instead.
 	let preferredPill: PillKey = 'avg_speed_kmh';
 	function openingPill(): PillKey {
 		const outdoorFigure = preferredPill === 'avg_speed_kmh' || preferredPill === 'distance_meters';
@@ -57,9 +46,7 @@
 	}
 	let activeProgressMetric = $derived(progressMetrics.find((m) => m.key === activePill));
 
-	// The four "auf einen Blick" figures around the pictogram (#657). Lifetime
-	// km and the streak load with `progress`, slightly after the rest of the
-	// page — the "–" placeholder covers that gap instead of a layout jump.
+	// Lifetime km and streak come later with `progress`; the "–" placeholder avoids a layout jump.
 	let lastRide = $derived(activities[0] ?? null);
 
 	function formatRideDay(a: ActivitySummary): string {
@@ -70,11 +57,7 @@
 		});
 	}
 
-	// Power-curve trend (#593): "is my power at this duration going up",
-	// answered by the ride-by-ride figures themselves rather than a
-	// monotonic best-ever line. Fetched per duration, not all three at once —
-	// three durations is little enough that refetching on a click is simpler
-	// than caching all of them client-side.
+	// Per-ride figures, not a best-ever line; refetched per duration, as three are too few to be worth caching.
 	const powerCurveDurations = [
 		{ seconds: 300, label: '5 min' },
 		{ seconds: 1200, label: '20 min' },
@@ -82,8 +65,7 @@
 	];
 	let powerCurveDuration = $state(1200);
 	let powerCurveHistory: PowerCurveHistoryPoint[] = $state([]);
-	// The rider's own configured FTP (#562), for the reference line below —
-	// null just means "not set", not "zero".
+	// The rider's own FTP for the reference line; null means "not set", not zero.
 	let configuredFtpWatts: number | null = $state(null);
 
 	$effect(() => {
@@ -97,9 +79,7 @@
 		powerCurveHistory.map((p) => new Date(p.started_at).getTime())
 	);
 
-	// FTP estimate (#594): the usual 95%-of-best-20-minutes rule, applied to
-	// the same per-ride figures the trend chart already shows — only
-	// meaningful at the 20-minute window, never at 5 or 60.
+	// The usual 95 %-of-best-20-minutes FTP rule, meaningful only at the 20-minute window.
 	let estimatedFtpSeries = $derived(powerCurveHistory.map((p) => p.watts * 0.95));
 
 	let powerCurveSeries = $derived.by(() => {
@@ -129,16 +109,14 @@
 			series = trainingLoad.series;
 			insights = trainingLoad.insights;
 			status = trainingLoad.status;
-			// Best effort: the weekly history is an extra panel, not a reason to
-			// fail the whole page.
+			// Best effort: the weekly history is an extra panel, not a reason to fail the whole page.
 			getProgress()
 				.then((p) => {
 					progress = p;
 					activePill = openingPill();
 				})
 				.catch(() => {});
-			// The chart opens on the figure the rider chose in their profile
-			// (#616); failing to read it just means the default stands.
+			// The chart opens on the rider's profile choice; failing to read it leaves the default.
 			getSettings()
 				.then((settings) => {
 					preferredPill = metricKeyFor(settings.primary_metric);
@@ -168,37 +146,25 @@
 
 	let latestTSB = $derived(series.length > 0 ? series[series.length - 1].tsb : null);
 
-	// Frische (TSB) as a position on the zone ramp (Nocturne v3, direction B
-	// §1.4/D4) — the raw signed number means nothing to a hobbyist without
-	// training background, same reasoning the ride-detail IF Skala-Band was
-	// built for. −30…+25 is the range the app's own training-status backend
-	// treats as the normal band (trainingstatus.go), clamped at the edges
-	// rather than cut off.
+	// TSB's place in −30…+25, the normal band of the backend's trainingstatus.go, clamped at the edges.
 	let tsbShare = $derived(latestTSB === null ? 0 : Math.max(0, Math.min(1, (latestTSB + 30) / 55)));
 
-	// gauge.label bakes in "Trainingsniveau: " itself (#611) — fine for the
-	// old tile, which had no label of its own, but redundant now that this
-	// sits in a Fact Band with its own external "Trainingsniveau" label
-	// (Nocturne v3): stripped down to just the category name so the value
-	// isn't "Trainingsniveau: Einstieg" wrapping under its own heading twice.
+	// gauge.label carries "Trainingsniveau: " itself; the band has its own label, so only the category remains.
 	let gaugeCategory = $derived.by(() => status?.gauge?.label?.split(': ').pop() ?? '–');
 
-	// An insight's severity is one of Rekta's statuses already; the tag says it
-	// in a word too, so the square's colour is never the only signal.
+	// The tag says the severity in a word too, so the square's colour is never the only signal.
 	const severityWord: Record<Insight['severity'], string> = {
 		success: 'passt',
 		warning: 'achtung',
 		info: 'tipp'
 	};
 
-	// status.stats come in the order analyze/trainingstatus.go writes them:
-	// Fitness, Müdigkeit, Frische.
+	// In the order analyze/trainingstatus.go writes them: Fitness, Müdigkeit, Frische.
 	let fitness = $derived(status?.stats[0]);
 	let fatigue = $derived(status?.stats[1]);
 	let freshness = $derived(status?.stats[2]);
 
-	// Fitness over the weeks as the tile's sparkline (Rekta: a live tile carries
-	// its recent trend), in the 200 × 28 box Rekta draws sparklines in.
+	// Fitness over the weeks as the tile's sparkline, in Rekta's 200 × 28 sparkline box.
 	let ctlSpark = $derived.by(() => {
 		const v = series.map((d) => d.ctl);
 		if (v.length < 2) return '';
@@ -209,8 +175,7 @@
 			.join(' ');
 	});
 
-	// "Wirst du besser?" picks its figure from a facet pivot (Rekta: the facets
-	// of one thing).
+	// "Wirst du besser?" picks its figure from a facet pivot (Rekta: the facets of one thing).
 	let pills = $derived([
 		...progressMetrics.map((m) => ({ key: m.key as PillKey, label: m.label })),
 		...(progress && progress.endurance.statements.length > 0
@@ -244,22 +209,16 @@
 		actionLabel="FTP/LTHR im Profil hinterlegen"
 	/>
 {:else if viewState === 'ready'}
-	<!-- A Rekta panorama (layout.md, #1115): the place's named sections side
-	     by side on a wide screen, each scrolling on its own, stacked on a
-	     phone; rekta.js panorama() gives it the wheel and the keys. -->
+	<!-- Rekta panorama: sections side by side on a wide screen, each scrolling alone; stacked on a phone. -->
 	<div class="rk-panorama" aria-labelledby="home-title" use:panorama>
 		<section class="rk-sec overview" aria-labelledby="home-title">
-			<!-- The answer first (#602): what the training says is the one title of
-	     this place; the tiles below are the figures behind it. -->
+			<!-- The answer first: what the training says is this place's one title; the tiles below are its figures. -->
 			<header class="head">
 				<p class="rk-kicker">Dein Trainingsstand</p>
 				<h1 class="rk-title" id="home-title">{status?.title || 'Dein Trainingsstand'}</h1>
 			</header>
 
-			<!-- One Rekta tile grid (#657 "auf einen Blick"), tiles sized by what they
-	     hold. Fitness and Frische are also the answers to "Ob du besser wirst"
-	     and "Wie es dir gerade geht": one tile each, opening that answer's
-	     sheet, instead of the same number twice. -->
+			<!-- Fitness and Frische tiles open "Ob du besser wirst" and "Wie es dir gerade geht": no number twice. -->
 			<StoryCards
 				statements={status?.statements ?? []}
 				label="Auf einen Blick"
@@ -321,8 +280,7 @@
 						</span>
 					</div>
 					{#if freshness}
-						<!-- Frische as a position, not just a signed number (D4): the one figure
-				     a hobbyist can't read cold. -->
+						<!-- Frische as a position, not just a signed number: the one figure a hobbyist can't read cold. -->
 						{#snippet formBody()}
 							<span class="rk-kicker">{statementLabel.form}</span>
 							<span class="rk-stat"><b>{freshness.value}</b><span>{freshness.label}</span></span>
@@ -373,7 +331,7 @@
 								{#if lastRide.distance_meters != null}
 									<b>{formatDecimal(lastRide.distance_meters / 1000, 1)}<small>km</small></b>
 								{:else}
-									<!-- A ride on a trainer (#1957) went no km: its time instead. -->
+									<!-- A ride on a trainer went no km: its time instead. -->
 									{@const [value, unit] = formatDuration(lastRide.moving_seconds).split(' ')}
 									<b>{value}<small>{unit}</small></b>
 								{/if}
@@ -454,8 +412,7 @@
 			</section>
 		{/if}
 
-		<!-- The distribution and what it says. Without a threshold pulse there is
-	     no distribution, and the hint tile under the question says why. -->
+		<!-- Without a threshold pulse there is no distribution; the hint tile under the question says why. -->
 		{#if progress && (progress.zones.total_seconds > 0 || progress.zones.statements.length > 0)}
 			<section class="rk-sec">
 				<h2 class="rk-group">Wie hart fährst du eigentlich?</h2>
@@ -474,13 +431,9 @@
 			</section>
 		{/if}
 
-		<!-- One frame for every "am I getting better" figure (Nocturne v3): the
-	     facet pivot picks which one the chart shows. -->
 		{#if progress}
 			<section class="rk-sec">
 				<h2 class="rk-group">Wirst du besser?</h2>
-				<!-- Rekta's facet pivot (rekta.js pivot()): the strip glides by the
-			     facet's place in the order, its panel slides in, ← → Home End move. -->
 				<div class="rk-pivot facets" role="tablist" aria-label="Kennzahl wählen" use:facetPivot>
 					{#each pills as p (p.key)}
 						<button
@@ -600,8 +553,7 @@
 		margin-top: var(--rk-space-xs);
 	}
 
-	/* Frische's position on a tile: the track in the tile's own text colour,
-	   as Rekta draws progress on a tile. */
+	/* Frische's position on a tile: the track in the tile's text colour, as Rekta draws progress on a tile. */
 	.rk-tile .fact-scale {
 		display: block;
 		height: 4px;
@@ -616,8 +568,7 @@
 		margin: 0;
 	}
 
-	/* Under a section title Rekta sets the space above (layout.md, "A
-	   section's space": the title stands space-l from what follows). */
+	/* No top margin: Rekta sets a section title's space-l to what follows. */
 	.sub {
 		max-width: 60ch;
 		margin-bottom: var(--rk-space-m);

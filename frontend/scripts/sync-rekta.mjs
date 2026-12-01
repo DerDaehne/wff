@@ -1,12 +1,4 @@
-// Vendors Rekta Design (ADRs adr-002-wff-rekta-design, adr-004-wff-rekta-js)
-// into src/lib/rekta/: rekta.tokens.css, rekta.fonts.css, rekta.css, rekta.js and
-// rekta.strings.de.js, with their TypeScript declarations, byte-for-byte below a
-// provenance header, plus the Barlow woff2 files rekta.fonts.css points at.
-// No npm dependency on purpose: a dependency would change the Nix
-// fixed-output hash on every Rekta bump.
-//
-//   node scripts/sync-rekta.mjs ~/Projekte/rekta-design   # build that clone's HEAD and copy
-//   node scripts/sync-rekta.mjs --verify                  # vendored files still match their header hash
+// Vendors Rekta Design; not an npm dependency, which would change the Nix fixed-output hash on every bump.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';

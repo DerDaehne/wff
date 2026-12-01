@@ -2,11 +2,6 @@
 	import type { Snippet } from 'svelte';
 	import { sheet } from '$lib/rekta/rekta.js';
 
-	// A detail in Rekta's sheet (dialog.rk-sheet with rekta.js sheet()): it
-	// comes from the top edge, the page behind it stays put and does not
-	// scroll, a tap on the shading or Escape closes it, and it leaves the way it
-	// came. Opening also pushes one history entry, so the phone's back gesture
-	// closes the sheet instead of leaving the app (concept-wff-bottom-sheet).
 	let { title, onClose, children }: { title: string; onClose: () => void; children: Snippet } =
 		$props();
 
@@ -15,14 +10,14 @@
 	$effect(() => {
 		const behaviour = sheet(dialog);
 		dialog.showModal();
+		// So the phone's back gesture closes the sheet instead of leaving the app.
 		history.pushState({ sheet: true }, '');
 		let closedByBack = false;
 		const onPopstate = () => {
 			closedByBack = true;
 			dialog.close();
 		};
-		// Escape, the shading or the close button: take the pushed entry back
-		// off, so the next back leaves the place, not an empty sheet entry.
+		// Escape, the shading or the close button: take the pushed entry off, so the next back leaves the place.
 		const onDialogClose = () => {
 			if (!closedByBack) history.back();
 			onClose();

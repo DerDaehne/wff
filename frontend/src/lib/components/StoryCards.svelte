@@ -1,8 +1,7 @@
 <script lang="ts" module>
 	import type { RideStatement } from '$lib/rides';
 
-	// Every statement leads with what it MEANS; the kicker says which question it
-	// answers, so nobody has to infer that from the sentence itself.
+	// The kicker says which question a statement answers, so nobody has to infer it from the sentence.
 	export const statementLabel: Record<RideStatement['kind'], string> = {
 		effort: 'Wie hart war es',
 		load: 'Was es gebracht hat',
@@ -30,14 +29,7 @@
 	import LineChart from './LineChart.svelte';
 	import { grid } from '$lib/rekta/rekta.js';
 
-	// A small chart to show inside a kind's detail sheet, when real history for
-	// that exact figure already lives on the page — e.g. the dashboard's
-	// Frische sparkline reuses the same `series` the main chart already
-	// fetched. Deliberately keyed by kind, not by statement: a sheet only
-	// shows one group's worth of items at a time, all sharing a kind, so one
-	// context per kind is enough. Absent for kinds with no on-page history to
-	// draw from (a single ride has no history of its own) — see
-	// design-wff-nocturne-v3, "what needs backend work".
+	// A kind's sheet chart from history already on the page; keyed by kind, since a sheet shows one kind's items.
 	interface SparkContext {
 		xValues: number[];
 		series: { name: string; values: (number | null)[] }[];
@@ -56,10 +48,7 @@
 		statements: RideStatement[];
 		label: string;
 		context?: Partial<Record<RideStatement['kind'], SparkContext>>;
-		// Kinds whose tile the caller draws itself, in `tiles` (the dashboard's
-		// Fitness and Frische tiles are also the "trend" and "form" answers).
-		// Their sheet is still this component's: `open` shows it, `has` says
-		// whether there is one.
+		// Kinds the caller tiles in `tiles`; their sheet stays here (`open` shows it, `has` says if one exists).
 		own?: RideStatement['kind'][];
 		tiles?: Snippet<
 			[
@@ -71,9 +60,7 @@
 		>;
 	} = $props();
 
-	// Consecutive statements of the same kind share one card — three separate
-	// cards all headed "Warum es sich so anfühlte" (wind, hills, heat) read as
-	// a repetition bug rather than as three reasons for the same thing.
+	// Same-kind neighbours share one card: three cards headed alike (wind, hills, heat) read as a repetition bug.
 	let groups = $derived.by(() => {
 		const out: { kind: RideStatement['kind']; items: RideStatement[] }[] = [];
 		for (const statement of statements) {
@@ -84,37 +71,25 @@
 		return out;
 	});
 
-	// The compact row's second line — every item's metric joined, so a
-	// "context" group (wind + hills + heat) still reads as one line. Groups
-	// that carry no metric at all (hint_profile/hint_history, and comparison)
-	// have nothing numeric to lead with — the question alone is the tile, full
-	// text is one tap away either way.
+	// Every item's metric on one line; groups without one (hints, comparison) show only their question.
 	function summaryOf(group: (typeof groups)[number]): string | null {
 		const metrics = group.items.map((s) => s.metric).filter((m): m is string => !!m);
 		return metrics.length > 0 ? metrics.join(' · ') : null;
 	}
 
-	// The structured figures behind summaryOf's text, when the backend could
-	// reduce the statement to one or two clear values (#651) — shown as big
-	// numbers instead of a text fragment. Statements without any (a four-way
-	// zone split, say) leave this empty and fall back to summaryOf's text.
+	// The figures behind summaryOf's text, if the backend reduced them to one or two; else the text stands.
 	function metricsOf(group: (typeof groups)[number]) {
 		return group.items.flatMap((s) => s.metrics ?? []);
 	}
 
-	// Rekta tiles (ADR adr-002-wff-rekta-design §3, adr-003 §5): a tile is a
-	// button that opens the group's sheet. Its question is the kicker, its
-	// figures the stat; the meaning is said in words, never by a colour. A
-	// fill only where the card is a status — a missing prerequisite is a
-	// warning, a record is a success — and then the word says it too.
+	// A fill only where a tile is a status (missing prerequisite: warning, record: success), with its word.
 	const statusOf: Partial<Record<RideStatement['kind'], { status: string; word: string }>> = {
 		milestone: { status: 'success', word: 'Rekord' },
 		hint_profile: { status: 'warning', word: 'fehlt' },
 		hint_history: { status: 'warning', word: 'fehlt' }
 	};
 
-	// A tile's size follows what it holds: two figures or a sentence need two
-	// columns, one figure fits one.
+	// Two figures or a sentence need two columns, one figure fits one.
 	function wide(group: (typeof groups)[number]): boolean {
 		return metricsOf(group).length !== 1;
 	}
@@ -133,8 +108,7 @@
 </script>
 
 {#if groups.length > 0 || tiles}
-	<!-- Tiles that open are one tab stop, the arrows move among them (Rekta
-	     grid(), navigation.md). -->
+	<!-- Tiles that open are one tab stop; the arrows move among them (Rekta grid()). -->
 	<section class="rk-tiles story" aria-label={label} use:grid>
 		{@render tiles?.(sheetFor)}
 		{#each groups.filter((g) => !own.includes(g.kind)) as group, i (i)}
@@ -202,9 +176,7 @@
 			</div>
 			<p class="rk-facts detail-caption">{spark.caption}</p>
 		{/if}
-		<!-- Each statement a Rekta statement block (typography.md): the sentence,
-		     its small value below, over a hairline. The sheet's title names them,
-		     so no kicker repeats it. -->
+		<!-- The sheet's title names the question, so no kicker repeats it. -->
 		{#each group.items as statement, j (j)}
 			<div class="rk-statement">
 				<p>{statement.text}</p>

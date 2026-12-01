@@ -13,8 +13,7 @@
 
 	let year = $derived(Number(page.url.searchParams.get('year')) || new Date().getFullYear());
 
-	// Re-fetches whenever the year (from the URL) changes — the prev/next
-	// links below navigate within this same route rather than reloading it.
+	// Re-fetches when the year in the URL changes: prev/next navigate within this route, without a reload.
 	$effect(() => {
 		const requested = year;
 		viewState = 'loading';
@@ -54,8 +53,7 @@
 {:else if review && review.ride_count === 0}
 	<EmptyState message="Keine Fahrten im Jahr {year}." />
 {:else if review}
-	<!-- The year in Rekta tiles; the two records open their ride and wear
-	     Rekta's success fill with the word, as a record does on a ride. -->
+	<!-- The records open their ride and wear Rekta's success fill with the word, as a record on a ride does. -->
 	<section class="rk-tiles" aria-label="Dein Jahr in Zahlen" use:grid>
 		<div class="rk-tile" style="--rk-i: 0">
 			<span class="rk-stat"
@@ -63,7 +61,7 @@
 				></span
 			>
 		</div>
-		<!-- A year on the trainer went no km and no metre up (#1956): no tiles of 0. -->
+		<!-- A year on the trainer went no km and no metre up: no tiles of 0. -->
 		{#if review.distance_meters > 0}
 			<div class="rk-tile" style="--rk-i: 1">
 				<span class="rk-stat"

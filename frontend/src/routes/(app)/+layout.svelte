@@ -37,15 +37,7 @@
 		await goto(resolve('/login'));
 	}
 
-	// Rekta shell (#1057, ADR adr-002-wff-rekta-design, Rekta docs/navigation.md):
-	// the top places are picked by the pivot at the top of the place; every place
-	// below them starts with a crumb to its parent; the app bar at the bottom
-	// carries the commands, plus "zurück" on a phone. Upload is a command there,
-	// not a place. On a phone the places sit in the app bar instead of the pivot,
-	// in the thumb's reach, and the commands move into "mehr" (#1105, Rekta
-	// .rk-ab-places; appbar() then hides the pivot). Icons are Rekta's
-	// (src/icons), inline. A place whose only title is the pivot gets Rekta's
-	// .rk-place-name, which shows while the pivot steps aside.
+	// The top places; one whose only title is the pivot gets .rk-place-name, shown while the pivot steps aside.
 	const places = [
 		{ href: resolve('/(app)'), label: 'Start', icon: 'M3 9.5 10 3.5l7 6M5 8v9h10V8' },
 		{
@@ -74,13 +66,11 @@
 	// The place you are in; below a place (a detail), the place it belongs to.
 	let here = $derived(places.find((p) => p.href === page.url.pathname) ?? parent);
 
-	// "Back stays in the app": with no step taken inside the app yet (a cold
-	// entry on a deep link), back goes forward to the parent instead of leaving.
+	// "Back stays in the app": after a cold entry on a deep link, back goes to the parent instead of leaving.
 	let depth = 0;
 	afterNavigate(({ from, type, delta }) => {
 		if (type === 'popstate') depth += delta ?? 0;
-		// The first load counts as an arrival, not a step (SvelteKit reports it as
-		// 'enter', with a 'from' when there is no server rendering).
+		// The first load is an arrival, not a step (SvelteKit reports 'enter', with a 'from' when there is no SSR).
 		else if (from && type !== 'enter') depth++;
 	});
 	function back() {
@@ -88,15 +78,7 @@
 		else if (parent) goto(parent.href);
 	}
 
-	// Rekta's place change, the turnstile (ADR adr-004-wff-rekta-js): the place
-	// turns away, SvelteKit swaps the route, the new place turns in and its
-	// tiles build in. Back, or a top place earlier in the pivot's order, runs it
-	// the other way round. Only a new path is a new place: Rückblick's ?year=
-	// stays where it is. Between two top places the strip that picks them stays
-	// put and only the place below it turns (Rekta motion.md: the pivot that
-	// picks the place turns the place, not itself), while strip() grows the
-	// new title; to or from a place below them, or while the places are in the
-	// app bar and the strip is gone, the whole place turns.
+	// Rekta's turnstile; between two top places only the content turns, as the pivot turns the place, not itself.
 	let placeEl: HTMLElement | undefined = $state();
 	let contentEl: HTMLElement | undefined = $state();
 	onNavigate((nav) => {
@@ -120,11 +102,7 @@
 		return turn.leave(el, { back, pressed }).then(() => () => turn.enter(el, { back }));
 	});
 
-	// Back puts every scroll offset of the place back: the panorama's sections
-	// too, which SvelteKit does not know (Rekta navigation.md, "Back with a
-	// router of your own"). The places load their data after mount, so the
-	// restore waits for the sections to appear, until the user scrolls or the
-	// next navigation.
+	// Back restores the panorama sections' scroll too (unknown to SvelteKit), once their data has loaded.
 	let restoring: ScrollRestore | undefined;
 	export const snapshot: Snapshot<ScrollState | undefined> = {
 		capture: () => (placeEl ? scrollState(placeEl).capture() : undefined),
@@ -134,8 +112,7 @@
 			})
 	};
 
-	// One back for everything (Rekta navigation.md): Escape goes back a place,
-	// once nothing inner (a sheet, the palette, a text field) wants it.
+	// Escape goes back a place once nothing inner (a sheet, the palette, a text field) wants it.
 	onMount(() =>
 		keys.on(10, (e) => {
 			if (e.key !== 'Escape' || !parent || !keys.escapeIsFree(e)) return false;
@@ -144,8 +121,7 @@
 		})
 	);
 
-	// The toast region stays mounted after the place, so a toast outlives the
-	// view that raised it (Rekta behaviour.md, toaster).
+	// Mounted outside the place, so a toast outlives the view that raised it.
 	function toastRegion(el: HTMLElement) {
 		const t = toaster(el);
 		setToaster(t);
@@ -240,8 +216,7 @@
 
 	<div class="rk-toasts" role="status" aria-atomic="false" use:toastRegion></div>
 
-	<!-- rekta.js appbar(): while the places show in the bar (a phone), every
-	     command is in "mehr"; wider, only what does not fit. -->
+	<!-- appbar(): on a phone, with the places in the bar, every command is in "mehr"; wider, what won't fit. -->
 	<div class="rk-appbar" role="region" aria-label="App-Leiste" use:appbar>
 		{#if parent}
 			<button class="rk-ab rk-ab-back" type="button" onclick={back}>
@@ -287,9 +262,7 @@
 {/if}
 
 <style>
-	/* The place spans the window and its content starts flush left under the
-	   strip, at every place (Rekta: content is flush left, never centred). A
-	   list or a form keeps a readable measure; a panorama does not (below). */
+	/* Flush left at every place, never centred (Rekta); lists and forms keep a readable measure. */
 	.content {
 		max-width: 64rem;
 		padding: var(--rk-space-m) var(--rk-space-m)
@@ -302,10 +275,7 @@
 		}
 	}
 
-	/* A place of named sections is a Rekta panorama (layout.md): the panorama
-	   brings its own side padding. Sideways the place fills the height between
-	   the top and the app bar, the sections stand side by side and each one
-	   scrolls on its own; the page itself does not scroll. */
+	/* A panorama brings its own side padding; sideways its sections scroll on their own, the page does not. */
 	main:has(> .content > :global(.rk-panorama)) > .content {
 		max-width: none;
 		padding-inline: 0;

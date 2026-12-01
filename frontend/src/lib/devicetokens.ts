@@ -1,8 +1,6 @@
 import { apiFetch } from './api';
 
-/** A token that lets one device upload rides without a browser session (#617).
- *  `token` is set exactly once, in the answer to create() — afterwards only the
- *  hash exists on the server and it can never be shown again. */
+/** Lets one device upload without a browser session; `token` is only in create()'s answer, never again. */
 export interface DeviceToken {
 	id: number;
 	name: string;

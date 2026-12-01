@@ -2,14 +2,11 @@
 	export interface Series {
 		name: string;
 		values: (number | null)[];
-		// Shown as a native tooltip on the legend entry — cheapest way to
-		// explain jargon (CTL/ATL/TSB) without a custom tooltip component.
+		// A native tooltip on the legend entry: the cheapest way to explain jargon (CTL/ATL/TSB).
 		description?: string;
 	}
 
-	/** Round tick values ("nice numbers": 1, 2, 2.5 or 5 × 10ⁿ apart) inside
-	 *  [min, max], about `target` of them, so a hairline sits on 20 and 40, not
-	 *  on 23.7 and 41.3. */
+	/** About `target` round ticks (1, 2, 2.5 or 5 × 10ⁿ apart) in [min, max], so hairlines sit on 20 and 40. */
 	function roundTicks(min: number, max: number, target = 4): number[] {
 		if (min === max) return [min];
 		const raw = (max - min) / target;
@@ -24,13 +21,7 @@
 </script>
 
 <script lang="ts">
-	// Shared line chart in Rekta's data rules (docs/data.md, ADR
-	// adr-003-wff-datenfarben-rekta): ink and grey, never a series palette —
-	// the first series in --rk-text-primary, a second in
-	// --rk-text-contrast-medium; three or more become small multiples. One y
-	// axis, hairline grid at round ticks, a crosshair and a tooltip with every
-	// value under the pointer, ← → Home End along the points, and the numbers
-	// as a table behind "Zahlen zeigen". Lines draw in once (rk-draw).
+	// Rekta's data rules: ink and grey, never a series palette.
 	import LineChart from './LineChart.svelte';
 
 	let {
@@ -51,17 +42,13 @@
 		ariaLabel: string;
 		maxWidth?: number;
 		height?: number;
-		// A reference line ("Frische über null ist erholt") at this y-value,
-		// drawn a step darker than the grid so it reads as a reference, never as
-		// another series.
+		// A reference line (e.g. "Frische über null ist erholt"), a step darker than the grid, never another series.
 		baseline?: number;
-		// Only the line, for a small full-bleed strip (the ride-detail header's
-		// elevation profile) where the shape alone is the point.
+		// Only the line, for a small full-bleed strip where the shape alone is the point.
 		bare?: boolean;
 	} = $props();
 
-	// The viewBox tracks the measured width so one SVG unit is one CSS pixel
-	// (#605): an axis label stays its real size on a phone.
+	// The viewBox tracks the measured width so one SVG unit is one CSS pixel: labels keep their size on a phone.
 	let measuredWidth = $state(0);
 	let width = $derived(Math.min(measuredWidth || maxWidth, maxWidth));
 
@@ -75,8 +62,7 @@
 	let dataMin = $derived(allValues.length ? Math.min(...allValues) : 0);
 	let dataMax = $derived(allValues.length ? Math.max(...allValues) : 1);
 
-	// Lines may start where the data does (Rekta); a perfectly flat series is
-	// padded so it draws mid-height instead of on the edge.
+	// Lines may start where the data does (Rekta); a flat series is padded to draw mid-height, not on the edge.
 	let yMin = $derived(
 		dataMin === dataMax ? dataMin - Math.max(Math.abs(dataMin) * 0.1, 0.5) : dataMin
 	);
@@ -86,8 +72,7 @@
 
 	let yTicks = $derived.by(() => {
 		if (allValues.length === 0) return [];
-		// A tick whose label repeats the previous one (the formatter rounds) says
-		// nothing new.
+		// A tick whose label repeats the previous one (the formatter rounds) says nothing new.
 		const deduped: number[] = [];
 		let last: string | null = null;
 		for (const tick of roundTicks(yMin, yMax)) {
@@ -99,9 +84,7 @@
 		return deduped;
 	});
 
-	// The y-axis gutter fits the widest label, estimated at ~7.4px per glyph at
-	// Rekta's chart size (font-size-xs, 13px), not measured: roughly right is
-	// enough and saves a DOM round-trip.
+	// Gutter for the widest label at ~7.4px per glyph (Rekta's 13px), estimated: saves a DOM round-trip.
 	let padLeft = $derived.by(() => {
 		if (bare) return 1;
 		const widest = yTicks.reduce((max, tick) => Math.max(max, yFormat(tick).length), 0);
@@ -147,8 +130,7 @@
 			.join(', ');
 	}
 
-	// Pointer events serve mouse, touch and pen alike; touch-action: pan-y
-	// (Rekta's .rk-chart-svg) keeps vertical swipes scrolling the page.
+	// Pointer events serve mouse, touch and pen; .rk-chart-svg's touch-action: pan-y keeps vertical scrolling.
 	function onMove(e: PointerEvent & { currentTarget: SVGSVGElement }) {
 		if (xValues.length === 0) return;
 		const rect = e.currentTarget.getBoundingClientRect();
@@ -179,8 +161,7 @@
 		hoverIndex = next;
 	}
 
-	// The table shows at most ~60 rows: a ride has a sample a second, and
-	// thousands of rows help no one. Built only while open.
+	// At most ~60 table rows (a ride has a sample a second), built only while open.
 	let tableOpen = $state(false);
 	let tableRows = $derived.by(() => {
 		if (!tableOpen) return [];
@@ -220,8 +201,7 @@
 			</ul>
 		{/if}
 		<div class="plot" bind:clientWidth={measuredWidth}>
-			<!-- An image you can step through with ← → Home End, as Rekta charts are; the
-			     values are read out by the status line below. -->
+			<!-- Stepped through with ← → Home End like Rekta charts; the status line below reads the values out. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 			<svg
 				class="rk-chart-svg"
@@ -244,8 +224,7 @@
 							>
 						{/each}
 						{#each xTicks as tick, i (tick)}
-							<!-- The outer labels sit on the plot edges; anchored inwards so
-							     they are not clipped mid-word. -->
+							<!-- The outer labels sit on the plot edges, anchored inwards so they are not clipped mid-word. -->
 							<text
 								x={scaleX(tick)}
 								y={height - 8}
@@ -329,8 +308,7 @@
 <style>
 	.plot {
 		width: 100%;
-		/* Caps the CSS width at the viewBox cap, so one unit stays one pixel on
-		   wide screens too. */
+		/* The viewBox cap, so one unit stays one pixel on wide screens too. */
 		max-width: 800px;
 	}
 
@@ -351,8 +329,7 @@
 		gap: var(--rk-space-l);
 	}
 
-	/* A small ink strip with every value at the crosshair, like Rekta's
-	   tooltip; it stays in the corner so it never covers the point read. */
+	/* An ink strip with every value at the crosshair, in the corner so it never covers the point read. */
 	.tip {
 		position: absolute;
 		top: 0;

@@ -12,9 +12,7 @@
 		type DeviceToken
 	} from '$lib/devicetokens';
 
-	// A share from Android's share sheet that couldn't be accepted lands back
-	// here with a reason (#617). The backend sends a key rather than a
-	// sentence so the wording lives with the rest of the interface.
+	// A refused Android share lands here with a key, not a sentence, so the wording lives with the interface.
 	const shareProblems: Record<string, string> = {
 		'zu-gross': 'Die geteilte Datei war zu groß. Über 50 MB nimmt die App nicht an.',
 		'keine-datei': 'Beim Teilen ist keine Datei angekommen. Versuch es noch einmal.',
@@ -27,17 +25,14 @@
 
 	let sharedProblem = $derived(shareProblems[page.url.searchParams.get('geteilt') ?? '']);
 
-	// Device tokens (#617): an iPhone can't share into a web app, so the iOS
-	// route is a Shortcut that posts the file itself — and it needs a key of its
-	// own, because a Shortcut can't do a passkey login.
+	// An iPhone can't share into a web app; its Shortcut posts the file itself and can't do a passkey login.
 	let tokens: DeviceToken[] = $state([]);
 	let tokensLoaded = $state(false);
 	let newTokenName = $state('iPhone');
 	let freshToken: string | null = $state(null);
 	let tokenError = $state('');
 
-	// Only fetched once the person actually opens the section — most uploads are
-	// a drag-and-drop and never need this.
+	// Fetched only when the section opens: most uploads are a drag-and-drop and never need it.
 	async function loadTokens() {
 		if (tokensLoaded) return;
 		try {
@@ -112,8 +107,7 @@
 		}
 	}
 
-	// rekta.js drop(): files dropped on the zone or chosen with its input arrive
-	// here, sorted by the input's accept; a refused one says why.
+	// rekta.js drop() sorts dropped or chosen files by the input's accept; a refused one says why.
 	function dropZone(el: HTMLElement) {
 		return drop(el, {
 			onFiles: (accepted, refused) => {
@@ -144,8 +138,7 @@
 	<p class="rk-empty" data-status="error" role="alert">{sharedProblem}</p>
 {/if}
 
-<!-- Rekta's drop zone (rekta.js drop()): a dashed frame around the file
-     input; a dragged file makes it solid, a drop or a choice uploads. -->
+<!-- Rekta's drop zone: a dragged file makes the dashed frame solid; a drop or a choice uploads. -->
 <label class="rk-drop" use:dropZone>
 	<input bind:this={fileInput} type="file" accept=".fit" disabled={status === 'uploading'} />
 	{#if status === 'uploading'}

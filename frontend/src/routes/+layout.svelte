@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { pwaInfo } from 'virtual:pwa-info';
 	import { onMount } from 'svelte';
-	// Rekta first, WFF's additions after (ADR adr-002-wff-rekta-design).
+	// Rekta first, WFF's additions after.
 	import '$lib/rekta/rekta.tokens.css';
 	import '$lib/rekta/rekta.fonts.css';
 	import '$lib/rekta/rekta.css';
@@ -11,10 +11,7 @@
 
 	let { children } = $props();
 
-	// Rekta's behaviour for every page (ADR adr-004-wff-rekta-js): tiles tilt
-	// where they are pressed, tooltips, the first paint as an arrival, and the
-	// remembered theme/density/motion. Every word rekta.js shows or says, and
-	// its numbers, in German (Rekta #1068).
+	// Rekta's behaviour for every page, with every word and number rekta.js shows or says in German.
 	onMount(() => {
 		const rekta = start({ locale: 'de', strings: de });
 		return () => rekta.destroy();

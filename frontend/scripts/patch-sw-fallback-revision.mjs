@@ -1,8 +1,4 @@
-// Runs after `vite build` (see package.json's "build" script). The SW's
-// precache entry for the SPA-fallback shell is declared in vite.config.ts
-// with a placeholder revision (see comment there for why: computing it
-// during the Vite build itself races with adapter-static writing the real
-// index.html). This patches in a real content hash once build/ is final.
+// Runs after `vite build`: puts index.html's content hash into the SW's fallback entry (why: vite.config.ts).
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 

@@ -11,17 +11,12 @@ export interface ActivitySummary {
 	training_stress_score: number | null;
 	avg_power_watts: number | null;
 	avg_heart_rate: number | null;
-	/** Whether this ride currently has an active share link (#641/#649). */
 	is_shared: boolean;
-	/** A ride on a trainer (#1954): no position, no distance. Shown by time,
-	 *  heart rate and load, never by km or speed. */
+	/** A ride on a trainer: no position, no distance; shown by time, heart rate and load, never km or speed. */
 	indoor: boolean;
-	/** The ride's character at a glance in the list (#633) — absent without
-	 *  enough recorded pulse, same rule as the ride-detail zones. */
+	/** The ride's character in the list; absent without enough recorded pulse, as in the ride detail. */
 	zones?: ZoneShares | null;
-	/** Null for rides uploaded before a bike existed, or without an active
-	 *  bike set (#637) — the bulk-assignment view (#729) targets exactly
-	 *  these. */
+	/** Null for rides from before a bike existed or without an active bike set. */
 	bike_id: number | null;
 }
 
@@ -46,22 +41,18 @@ export async function getActivitySamples(id: number): Promise<Sample[]> {
 	return data ?? [];
 }
 
-/** Removes a ride and everything derived from it — samples, laps, share
- *  link, weather buckets, power-curve points (#701). Irreversible; the
- *  caller is responsible for confirming with the rider first. */
+/** Irreversible: removes the ride with its samples, laps, share link, weather and power curve. */
 export async function deleteActivity(id: number): Promise<void> {
 	await apiFetch(`/api/activities/${id}`, { method: 'DELETE' });
 }
 
-/** Which bike (if any) this ride is credited to (#730). */
 export async function getActivityBike(id: number): Promise<number | null> {
 	const res = await apiFetch(`/api/activities/${id}/bike`);
 	const data = await res.json();
 	return data.bike_id;
 }
 
-/** Corrects a single ride's bike after the fact — `bikeId: null` clears it
- *  (#730). Upload time only ever sets it from the active bike (#637). */
+/** Corrects a ride's bike after the fact; `bikeId: null` clears it. */
 export async function updateActivityBike(id: number, bikeId: number | null): Promise<void> {
 	await apiFetch(`/api/activities/${id}/bike`, {
 		method: 'PATCH',
@@ -70,8 +61,6 @@ export async function updateActivityBike(id: number, bikeId: number | null): Pro
 	});
 }
 
-/** Backfills bike_id on several rides at once — for adopting #637 after
- *  already having rides without a bike (#729). */
 export async function bulkAssignBike(activityIds: number[], bikeId: number): Promise<void> {
 	await apiFetch('/api/activities/bike-assignment', {
 		method: 'PATCH',
@@ -80,8 +69,7 @@ export async function bulkAssignBike(activityIds: number[], bikeId: number): Pro
 	});
 }
 
-/** A device-recorded round/interval marker (manual button press or
- *  auto-lap) — a split, not something we derive ourselves (#589). */
+/** A split the device recorded (button press or auto-lap), not one derived here. */
 export interface Lap {
 	lap_index: number;
 	started_at: string;
@@ -113,16 +101,11 @@ export async function getActivityWeather(id: number): Promise<WeatherSummary> {
 	return res.json();
 }
 
-/** One plain-language statement about a ride, with the number behind it as a
- *  secondary label. Wording and thresholds come from the backend
- *  (internal/analyze/ridestory.go) so they have a single home — see #601. */
+/** A plain-language statement about a ride; its wording and thresholds live only in the backend. */
 export interface RideStatement {
 	text: string;
 	metric?: string;
-	/** The number(s) behind `metric`, structured for a big/bold display
-	 *  instead of the pre-formatted string (#651). Absent when the statement
-	 *  is a genuine multi-part narrative (e.g. a four-way zone split) that
-	 *  doesn't reduce to one or two figures — `metric` is the fallback there. */
+	/** `metric` as figures for a big display; absent for a multi-part statement, where `metric` stands alone. */
 	metrics?: RideStat[];
 	kind:
 		| 'effort'
@@ -132,21 +115,18 @@ export interface RideStatement {
 		| 'endurance'
 		| 'context'
 		| 'comparison'
-		// Dashboard kinds (#602): current form, and whether fitness is going up.
+		// Dashboard kinds: current form, and whether fitness is going up.
 		| 'form'
 		| 'trend'
-		// Whether the aerobic base itself is growing, across comparable rides
-		// only (#619) — a different question from 'trend' over all rides.
+		// Whether the aerobic base grows, over comparable rides only (unlike 'trend' over all rides).
 		| 'endurance_trend'
-		// How the effort was spread across the heart-rate bands (#621).
+		// How the effort was spread across the heart-rate bands.
 		| 'zones'
-		// What the ride cost in energy, estimated from the pulse (#625).
+		// What the ride cost in energy, estimated from the pulse.
 		| 'calories'
-		// A personal record this ride just set — own history only, never a
-		// comparison with other riders (#636).
+		// A personal record this ride just set: own history only, never other riders.
 		| 'milestone'
-		// A load or zone built on an assumed threshold (#1955): neutral, with a
-		// way to the profile to make it exact.
+		// A load or zone built on an assumed threshold: neutral, with a way to the profile to make it exact.
 		| 'estimate'
 		| 'hint_profile'
 		| 'hint_history';
@@ -159,8 +139,7 @@ export interface RideStat {
 	label: string;
 }
 
-/** A percentage meant to be drawn as a filled bar. `percent` is clamped to
- *  0–100 for the bar; `label` carries the real, unclamped reading. */
+/** A percentage drawn as a filled bar: `percent` is clamped to 0–100, `label` carries the real reading. */
 export interface RideGauge {
 	percent: number;
 	label: string;
@@ -171,18 +150,14 @@ export interface RideStory {
 	title: string;
 	subtitle: string;
 	stats: RideStat[];
-	/** Every headline-style figure this ride has data for, in a fixed order —
-	 *  unlike `stats` above (curated to 2-3 for the narrative hero), this is
-	 *  all of them, for the data-dense ride-detail grid. Absent on the
-	 *  dashboard's story, which has no single ride to detail. */
+	/** Every headline figure the ride has data for, unlike the curated `stats`; absent on the dashboard. */
 	detail_stats?: RideStat[];
-	/** The one bar a view shows: ride intensity, or training level (#611). */
+	/** The one bar a view shows: ride intensity, or training level. */
 	gauge?: RideGauge;
 	statements: RideStatement[];
-	/** Time per heart-rate band (#621). Absent without a threshold heart rate
-	 *  or with too little pulse recorded. */
+	/** Time per heart-rate band; absent without a threshold heart rate or with too little pulse recorded. */
 	zones?: ZoneDistribution;
-	/** A ride on a trainer (#1954): no map, time and pulse lead. */
+	/** A ride on a trainer: no map, time and pulse lead. */
 	indoor?: boolean;
 }
 
@@ -191,11 +166,7 @@ export async function getActivityStory(id: number): Promise<RideStory> {
 	return res.json();
 }
 
-/** German-locale decimal formatting (comma, not dot) — every number the
- *  backend sends is already formatted this way (internal/analyze's own
- *  `decimal()`); a frontend-computed figure has to match it, or the same
- *  value reads as "1.5" in one place and "1,5" in another for the same
- *  ride. */
+/** Decimal comma like every backend-formatted number, so a value never reads "1.5" here and "1,5" there. */
 export function formatDecimal(value: number, digits: number): string {
 	return value.toLocaleString('de-DE', {
 		minimumFractionDigits: digits,

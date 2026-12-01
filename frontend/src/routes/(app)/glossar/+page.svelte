@@ -1,12 +1,5 @@
 <script lang="ts">
-	// Every technical term the app shows, explained once, in one place (#604).
-	// The views themselves lead with plain language and keep the abbreviation
-	// as a small aside; this page is for the moment someone wants to know what
-	// the aside actually means — or looks the term up elsewhere and needs to
-	// connect it back.
-	//
-	// Content, not logic: it lives here rather than behind an endpoint because
-	// nothing computes it and nothing else consumes it.
+	// Content, not logic: here, not behind an endpoint, as nothing computes it and nothing else consumes it.
 	const entries = [
 		{
 			term: 'Fitness',
@@ -116,8 +109,7 @@
 	steckt.
 </p>
 
-<!-- One term per hairline row: the term, its jargon small beside it, the
-     explanation below (Rekta: content over chrome, no cards or chips). -->
+<!-- Rekta's content over chrome: hairline rows, no cards or chips. -->
 <dl class="glossary">
 	{#each entries as entry (entry.term)}
 		<div class="entry">
