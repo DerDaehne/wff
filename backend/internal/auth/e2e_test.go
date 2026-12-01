@@ -207,6 +207,65 @@ func TestCreateInviteEndpoint(t *testing.T) {
 	})
 }
 
+// The RP ID and origin only have to agree between server config and virtual authenticator.
+const (
+	testRPID   = "example.com"
+	testOrigin = "https://wff.example.com"
+)
+
+type authServer struct {
+	url  string
+	pool *pgxpool.Pool
+	rp   virtualwebauthn.RelyingParty
+}
+
+// startAuthServer serves the auth handlers over plain HTTP against DATABASE_URL, or skips the test.
+func startAuthServer(t *testing.T) *authServer {
+	t.Helper()
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
+	}
+	pool, err := db.Open(context.Background(), dbURL)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	t.Setenv("WEBAUTHN_RPID", testRPID)
+	t.Setenv("WEBAUTHN_ORIGIN", testOrigin)
+	t.Setenv("COOKIE_SECURE", "false") // the test server speaks plain HTTP
+	wa, err := auth.NewWebAuthn()
+	if err != nil {
+		t.Fatalf("NewWebAuthn: %v", err)
+	}
+	mux := http.NewServeMux()
+	auth.NewHandlers(pool, wa).Register(mux)
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+
+	rp := virtualwebauthn.RelyingParty{Name: "WFF", ID: testRPID, Origin: testOrigin}
+	return &authServer{url: server.URL, pool: pool, rp: rp}
+}
+
+func (s *authServer) register(t *testing.T, username, displayName string) *registeredUser {
+	t.Helper()
+	return registerUser(t, context.Background(), s.pool, s.url, s.rp, username, displayName)
+}
+
+func uniqueName(prefix string) string {
+	return fmt.Sprintf("%s-%d", prefix, time.Now().UnixNano())
+}
+
+func newJarClient(t *testing.T) *http.Client {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("cookiejar.New: %v", err)
+	}
+	return &http.Client{Jar: jar}
+}
+
 type registeredUser struct {
 	id            int64
 	username      string
