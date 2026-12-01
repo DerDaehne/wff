@@ -29,7 +29,7 @@ migrate -database "$DATABASE_URL" -path migrations up
 Auth-Tests (Passkey-Flow gegen echte Postgres-Instanz, siehe [[arch-wff-auth]]):
 
 ```sh
-DATABASE_URL=postgres://wff@/wff?host=<sockdir> go test ./internal/auth/... -run TestPasskeyFlow -v
+DATABASE_URL=postgres://wff@/wff?host=<sockdir> go test ./internal/auth/... -run TestRiderLogsBackInWithPasskeyAndSessionsStayIsolated -v
 ```
 
 Über Nix bauen (aus dem Projekt-Root):

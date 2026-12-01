@@ -8,7 +8,7 @@ Wetter/Wind, Strecken auf einer Karte und Trainings-Insights.
 
 Siehe **ADR 001** in der kabai-Wissensbasis (`adr-001-wff-tech-stack`).
 
-- **Backend:** Go (`tormoder/fit` fürs `.fit`-Parsing) + PostgreSQL
+- **Backend:** Go (`muktihari/fit` fürs `.fit`-Parsing) + PostgreSQL
 - **Frontend:** SvelteKit als installierbare **PWA**
 - **Wetter/Wind:** Open-Meteo (ERA5-History, kein API-Key, self-hostbar)
 - **Karte:** MapLibre GL — aktuell öffentliche, keyless OpenFreeMap-Vektor-Tiles;
