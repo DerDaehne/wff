@@ -292,19 +292,7 @@ func weekStart(t time.Time) time.Time {
 // enduranceStatements compares the last four weeks against the four before
 // them, or explains why it won't.
 func enduranceStatements(rides []ComparableRide, fromPower bool, now time.Time) []Statement {
-	recentFrom := now.AddDate(0, 0, -enduranceBlockDays)
-	earlierFrom := now.AddDate(0, 0, -enduranceBlockDays*2)
-
-	var recent, earlier []ComparableRide
-	for _, r := range rides {
-		switch {
-		case r.Start.After(recentFrom):
-			recent = append(recent, r)
-		case r.Start.After(earlierFrom):
-			earlier = append(earlier, r)
-		}
-	}
-
+	recent, earlier := enduranceBlocks(rides, now)
 	if len(recent) < enduranceMinRidesPerBlock || len(earlier) < enduranceMinRidesPerBlock {
 		return []Statement{{
 			Kind: "hint_history",
@@ -323,40 +311,13 @@ func enduranceStatements(rides []ComparableRide, fromPower bool, now time.Time) 
 	if recentValue <= 0 || earlierValue <= 0 {
 		return nil
 	}
-	changePct := (recentValue - earlierValue) / earlierValue * 100
-
-	output := "Tempo"
-	if fromPower {
-		output = "Leistung"
-	}
-
-	var text string
-	switch {
-	case changePct >= enduranceMeaningfulPct:
-		text = fmt.Sprintf(
-			"Dein Herz leistet für dasselbe %s weniger Arbeit als vor zwei Monaten — bei gleichem Puls "+
-				"kommen jetzt rund %s %% mehr heraus. Das ist genau das, was Grundlagentraining bewirkt, "+
-				"und es zeigt sich nur an vergleichbaren Fahrten.",
-			output, decimal(changePct, 0))
-	case changePct <= -enduranceMeaningfulPct:
-		text = fmt.Sprintf(
-			"Bei gleichem Puls kommt zurzeit rund %s %% weniger %s heraus als vor zwei Monaten. Das "+
-				"passiert nach einer Pause, in einer harten Trainingsphase oder wenn du müde fährst — "+
-				"und es geht mit ruhigen, regelmäßigen Fahrten wieder zurück.",
-			decimal(-changePct, 0), output)
-	default:
-		text = fmt.Sprintf(
-			"Dein Verhältnis von %s zu Puls ist seit zwei Monaten praktisch unverändert. Für einen "+
-				"Sprung braucht es entweder mehr ruhige Kilometer oder gezielt härtere Einheiten.",
-			output)
-	}
 
 	unit := "km/h"
 	if fromPower {
 		unit = "W"
 	}
 	return []Statement{{
-		Text: text,
+		Text: enduranceChangeText(recentValue, earlierValue, fromPower),
 		Metric: fmt.Sprintf("%s %s je 100 Schläge · davor %s · %d vergleichbare Fahrten",
 			decimal(recentValue, 1), unit, decimal(earlierValue, 1), len(recent)+len(earlier)),
 		Metrics: []Stat{
@@ -368,6 +329,49 @@ func enduranceStatements(rides []ComparableRide, fromPower bool, now time.Time) 
 		// are — and the two sit next to each other on the dashboard.
 		Kind: "endurance_trend",
 	}}
+}
+
+// enduranceBlocks splits the rides into the last enduranceBlockDays and the same span before them.
+func enduranceBlocks(rides []ComparableRide, now time.Time) (recent, earlier []ComparableRide) {
+	recentFrom := now.AddDate(0, 0, -enduranceBlockDays)
+	earlierFrom := now.AddDate(0, 0, -enduranceBlockDays*2)
+	for _, r := range rides {
+		switch {
+		case r.Start.After(recentFrom):
+			recent = append(recent, r)
+		case r.Start.After(earlierFrom):
+			earlier = append(earlier, r)
+		}
+	}
+	return recent, earlier
+}
+
+// enduranceChangeText says in words how the output per heartbeat moved between the two blocks.
+func enduranceChangeText(recentValue, earlierValue float64, fromPower bool) string {
+	changePct := (recentValue - earlierValue) / earlierValue * 100
+	output := "Tempo"
+	if fromPower {
+		output = "Leistung"
+	}
+	switch {
+	case changePct >= enduranceMeaningfulPct:
+		return fmt.Sprintf(
+			"Dein Herz leistet für dasselbe %s weniger Arbeit als vor zwei Monaten — bei gleichem Puls "+
+				"kommen jetzt rund %s %% mehr heraus. Das ist genau das, was Grundlagentraining bewirkt, "+
+				"und es zeigt sich nur an vergleichbaren Fahrten.",
+			output, decimal(changePct, 0))
+	case changePct <= -enduranceMeaningfulPct:
+		return fmt.Sprintf(
+			"Bei gleichem Puls kommt zurzeit rund %s %% weniger %s heraus als vor zwei Monaten. Das "+
+				"passiert nach einer Pause, in einer harten Trainingsphase oder wenn du müde fährst — "+
+				"und es geht mit ruhigen, regelmäßigen Fahrten wieder zurück.",
+			decimal(-changePct, 0), output)
+	default:
+		return fmt.Sprintf(
+			"Dein Verhältnis von %s zu Puls ist seit zwei Monaten praktisch unverändert. Für einen "+
+				"Sprung braucht es entweder mehr ruhige Kilometer oder gezielt härtere Einheiten.",
+			output)
+	}
 }
 
 func timeWeightedEfficiency(rides []ComparableRide, fromPower bool) float64 {

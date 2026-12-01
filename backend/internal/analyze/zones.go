@@ -211,39 +211,41 @@ func WeeklyZones(seconds []int) ZoneDistribution {
 	}
 
 	easy, grey, hard := d.shares()
-	var text string
-	switch {
-	case grey > greyZoneMaxShare:
-		text = fmt.Sprintf(
-			"%d %% deiner Zeit lagen im zügigen Bereich. Das ist der teuerste Kompromiss: zu hart, "+
-				"um sich davon zu erholen, zu leicht für einen echten Reiz. Fahr die lockeren Fahrten "+
-				"deutlich lockerer — und wenn es hart sein soll, dann richtig.",
-			int(grey*100+0.5))
-	case hard < hardMinShare:
-		text = fmt.Sprintf(
-			"Du fährst fast alles ruhig (%d %% locker). Das ist eine gute Grundlage, aber ohne eine "+
-				"harte Einheit fehlt der Reiz nach oben. Eine Fahrt pro Woche mit ein paar kurzen, "+
-				"kräftigen Anstiegen reicht schon.",
-			int(easy*100+0.5))
-	case easy >= easyTargetShare:
-		text = fmt.Sprintf(
-			"Deine Verteilung passt: %d %% locker, %d %% hart, wenig dazwischen. Genau so ist "+
-				"Training am wirksamsten — der Großteil ruhig, ein kleiner Teil richtig hart.",
-			int(easy*100+0.5), int(hard*100+0.5))
-	default:
-		text = fmt.Sprintf(
-			"Du fährst %d %% locker und %d %% hart. Etwas mehr Ruhe in den lockeren Fahrten würde "+
-				"die harten besser wirken lassen — angepeilt sind rund 80 %% locker.",
-			int(easy*100+0.5), int(hard*100+0.5))
-	}
-
 	d.Statements = []Statement{{
-		Text: text,
+		Text: weeklyZonesAdvice(easy, grey, hard),
 		Metric: fmt.Sprintf("%d %% locker · %d %% zügig · %d %% hart · %s Puls aufgezeichnet",
 			int(easy*100+0.5), int(grey*100+0.5), int(hard*100+0.5), duration(d.TotalSeconds)),
 		Kind: "zones",
 	}}
 	return d
+}
+
+// weeklyZonesAdvice names the one change the split of easy, grey and hard shares asks for, if any.
+func weeklyZonesAdvice(easy, grey, hard float64) string {
+	switch {
+	case grey > greyZoneMaxShare:
+		return fmt.Sprintf(
+			"%d %% deiner Zeit lagen im zügigen Bereich. Das ist der teuerste Kompromiss: zu hart, "+
+				"um sich davon zu erholen, zu leicht für einen echten Reiz. Fahr die lockeren Fahrten "+
+				"deutlich lockerer — und wenn es hart sein soll, dann richtig.",
+			int(grey*100+0.5))
+	case hard < hardMinShare:
+		return fmt.Sprintf(
+			"Du fährst fast alles ruhig (%d %% locker). Das ist eine gute Grundlage, aber ohne eine "+
+				"harte Einheit fehlt der Reiz nach oben. Eine Fahrt pro Woche mit ein paar kurzen, "+
+				"kräftigen Anstiegen reicht schon.",
+			int(easy*100+0.5))
+	case easy >= easyTargetShare:
+		return fmt.Sprintf(
+			"Deine Verteilung passt: %d %% locker, %d %% hart, wenig dazwischen. Genau so ist "+
+				"Training am wirksamsten — der Großteil ruhig, ein kleiner Teil richtig hart.",
+			int(easy*100+0.5), int(hard*100+0.5))
+	default:
+		return fmt.Sprintf(
+			"Du fährst %d %% locker und %d %% hart. Etwas mehr Ruhe in den lockeren Fahrten würde "+
+				"die harten besser wirken lassen — angepeilt sind rund 80 %% locker.",
+			int(easy*100+0.5), int(hard*100+0.5))
+	}
 }
 
 // zoneSeconds aggregates time per zone in the database rather than pulling
