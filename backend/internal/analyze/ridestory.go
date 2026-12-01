@@ -191,17 +191,22 @@ func (f RideFacts) avgSpeedKmh() float64 {
 // separates "flat" from "hilly" independently of ride length.
 func (f RideFacts) metersPerKm() float64 {
 	km := f.distanceMeters() / 1000
-	gain := 0.0
-	switch {
-	case f.ElevationGainMeters != nil:
-		gain = *f.ElevationGainMeters
-	case f.Course != nil:
-		gain = f.Course.ElevationGainMeters
-	}
+	gain := f.climbingMeters()
 	if km <= 0 || gain <= 0 {
 		return 0
 	}
 	return gain / km
+}
+
+// climbingMeters is the device's elevation gain, else the GPS track's, else zero.
+func (f RideFacts) climbingMeters() float64 {
+	switch {
+	case f.ElevationGainMeters != nil:
+		return *f.ElevationGainMeters
+	case f.Course != nil:
+		return f.Course.ElevationGainMeters
+	}
+	return 0
 }
 
 // RideStory turns one ride's numbers into plain-language statements.
@@ -218,15 +223,32 @@ func RideStory(f RideFacts) Story {
 		Gauge:       intensityGauge(f),
 		Indoor:      f.Indoor,
 	}
-	var hints []Statement
+	if f.Zones != nil {
+		story.Zones = f.Zones
+	}
 
-	add := func(s Statement, ok bool) {
-		switch {
-		case !ok:
-		case strings.HasPrefix(s.Kind, "hint_"):
+	var hints []Statement
+	for _, s := range rideStatements(f) {
+		if strings.HasPrefix(s.Kind, "hint_") {
 			hints = append(hints, s)
-		default:
-			story.Statements = append(story.Statements, s)
+			continue
+		}
+		story.Statements = append(story.Statements, s)
+	}
+	if f.LoadAssumed && f.TSS != nil {
+		hints = append(hints, AssumedThresholdStatement("dieser Fahrt"))
+	}
+
+	story.Statements = append(story.Statements, hints...)
+	return story
+}
+
+// rideStatements are everything the ride's facts support, in reading order, hints still mixed in.
+func rideStatements(f RideFacts) []Statement {
+	var out []Statement
+	add := func(s Statement, ok bool) {
+		if ok {
+			out = append(out, s)
 		}
 	}
 
@@ -240,30 +262,18 @@ func RideStory(f RideFacts) Story {
 	// between two halves that were different workouts gets reported as a
 	// verdict on endurance (#630).
 	if f.Endurance != nil && !f.isMixed() {
-		add(efficiencyStatement(*f.Endurance), true)
+		out = append(out, efficiencyStatement(*f.Endurance))
 	}
 	if kcal, age, ok := f.calories(); ok {
-		add(caloriesStatement(kcal, age), true)
+		out = append(out, caloriesStatement(kcal, age))
 	}
 	if f.Zones != nil {
-		story.Zones = f.Zones
-		for _, s := range f.Zones.Statements {
-			add(s, true)
-		}
+		out = append(out, f.Zones.Statements...)
 	}
-	for _, s := range contextStatements(f) {
-		add(s, true)
-	}
+	out = append(out, contextStatements(f)...)
 	add(comparisonStatement(f))
-	for _, s := range milestoneStatements(f) {
-		add(s, true)
-	}
-	if f.LoadAssumed && f.TSS != nil {
-		hints = append(hints, AssumedThresholdStatement("dieser Fahrt"))
-	}
-
-	story.Statements = append(story.Statements, hints...)
-	return story
+	out = append(out, milestoneStatements(f)...)
+	return out
 }
 
 // sessionKind names the type of session from intensity alone. Bands follow
@@ -418,58 +428,93 @@ func headlineStats(f RideFacts) []Stat {
 // placeholder, same rule as everywhere else in this file.
 func detailStatsMap(f RideFacts) map[string]Stat {
 	available := map[string]Stat{}
-
-	if km := f.distanceMeters() / 1000; km > 0 {
-		available[MetricDistance] = Stat{Value: decimal(km, 1), Unit: "km", Label: "Distanz"}
-	}
-	if seconds := f.ElapsedSeconds; seconds > 0 {
-		value, unit := durationParts(seconds)
-		available[MetricDuration] = Stat{Value: value, Unit: unit, Label: "Dauer"}
-	}
-	gain := 0.0
-	switch {
-	case f.ElevationGainMeters != nil:
-		gain = *f.ElevationGainMeters
-	case f.Course != nil:
-		gain = f.Course.ElevationGainMeters
-	}
-	if gain >= 50 {
-		available[MetricElevation] = Stat{
-			Value: fmt.Sprintf("%d", int(gain+0.5)), Unit: "hm", Label: "Anstieg",
-		}
-	}
-	if speed := f.avgSpeedKmh(); speed > 0 {
-		available[MetricSpeed] = Stat{Value: decimal(speed, 1), Unit: "km/h", Label: "⌀ Tempo"}
-	}
-	if f.TSS != nil {
-		available[MetricLoad] = Stat{
-			Value: fmt.Sprintf("%d", int(*f.TSS+0.5)), Label: "Belastung",
-		}
-		if f.LoadAssumed {
-			available[MetricLoad] = Stat{Value: available[MetricLoad].Value, Label: "Belastung (geschätzt)"}
-		}
-	}
-	if f.AvgHeartRate != nil && *f.AvgHeartRate > 0 {
-		available[MetricHeartRate] = Stat{
-			Value: fmt.Sprintf("%d", int(*f.AvgHeartRate+0.5)), Unit: "bpm", Label: "⌀ Puls",
-		}
-	}
-	if f.IntensityFactor != nil {
-		available[MetricIntensity] = Stat{Value: decimal(*f.IntensityFactor, 2), Label: "Intensität (IF)"}
-	}
-	// Same guard efficiencyStatement's call site uses: decoupling only means
-	// something on a steady ride, not an interval session (#630).
-	if f.Endurance != nil && !f.isMixed() {
-		available[MetricDrift] = Stat{
-			Value: decimal(absf(f.Endurance.DecouplingPct), 1), Unit: "%", Label: "Abfall 2. Hälfte",
-		}
-	}
-	if f.Course != nil && f.Course.DistanceMeters > 0 {
-		available[MetricHeadwind] = Stat{
-			Value: fmt.Sprintf("%d", int(f.Course.HeadwindShare*100+0.5)), Unit: "%", Label: "Gegenwind",
+	for metric, stat := range detailStatFuncs {
+		if s, ok := stat(f); ok {
+			available[metric] = s
 		}
 	}
 	return available
+}
+
+// detailStatFuncs compute each figure, or report that the ride has no data for it.
+var detailStatFuncs = map[string]func(RideFacts) (Stat, bool){
+	MetricDistance:  detailDistanceStat,
+	MetricDuration:  detailDurationStat,
+	MetricElevation: detailElevationStat,
+	MetricSpeed:     detailSpeedStat,
+	MetricLoad:      detailLoadStat,
+	MetricHeartRate: detailHeartRateStat,
+	MetricIntensity: detailIntensityStat,
+	MetricDrift:     detailDriftStat,
+	MetricHeadwind:  detailHeadwindStat,
+}
+
+func detailDistanceStat(f RideFacts) (Stat, bool) {
+	km := f.distanceMeters() / 1000
+	return Stat{Value: decimal(km, 1), Unit: "km", Label: "Distanz"}, km > 0
+}
+
+func detailDurationStat(f RideFacts) (Stat, bool) {
+	if f.ElapsedSeconds <= 0 {
+		return Stat{}, false
+	}
+	value, unit := durationParts(f.ElapsedSeconds)
+	return Stat{Value: value, Unit: unit, Label: "Dauer"}, true
+}
+
+func detailElevationStat(f RideFacts) (Stat, bool) {
+	gain := f.climbingMeters()
+	return Stat{Value: fmt.Sprintf("%d", int(gain+0.5)), Unit: "hm", Label: "Anstieg"}, gain >= 50
+}
+
+func detailSpeedStat(f RideFacts) (Stat, bool) {
+	speed := f.avgSpeedKmh()
+	return Stat{Value: decimal(speed, 1), Unit: "km/h", Label: "⌀ Tempo"}, speed > 0
+}
+
+func detailLoadStat(f RideFacts) (Stat, bool) {
+	if f.TSS == nil {
+		return Stat{}, false
+	}
+	label := "Belastung"
+	if f.LoadAssumed {
+		label = "Belastung (geschätzt)"
+	}
+	return Stat{Value: fmt.Sprintf("%d", int(*f.TSS+0.5)), Label: label}, true
+}
+
+func detailHeartRateStat(f RideFacts) (Stat, bool) {
+	recorded := f.AvgHeartRate != nil && *f.AvgHeartRate > 0
+	if !recorded {
+		return Stat{}, false
+	}
+	return Stat{Value: fmt.Sprintf("%d", int(*f.AvgHeartRate+0.5)), Unit: "bpm", Label: "⌀ Puls"}, true
+}
+
+func detailIntensityStat(f RideFacts) (Stat, bool) {
+	if f.IntensityFactor == nil {
+		return Stat{}, false
+	}
+	return Stat{Value: decimal(*f.IntensityFactor, 2), Label: "Intensität (IF)"}, true
+}
+
+// Same guard efficiencyStatement's call site uses: decoupling only means
+// something on a steady ride, not an interval session (#630).
+func detailDriftStat(f RideFacts) (Stat, bool) {
+	if f.Endurance == nil || f.isMixed() {
+		return Stat{}, false
+	}
+	return Stat{Value: decimal(absf(f.Endurance.DecouplingPct), 1), Unit: "%", Label: "Abfall 2. Hälfte"}, true
+}
+
+func detailHeadwindStat(f RideFacts) (Stat, bool) {
+	tracked := f.Course != nil && f.Course.DistanceMeters > 0
+	if !tracked {
+		return Stat{}, false
+	}
+	return Stat{
+		Value: fmt.Sprintf("%d", int(f.Course.HeadwindShare*100+0.5)), Unit: "%", Label: "Gegenwind",
+	}, true
 }
 
 // detailStats is detailStatsMap flattened into the fixed order the
@@ -596,16 +641,7 @@ func paceStatement(f RideFacts) (Statement, bool) {
 			decimal(speed, 1), int(metersPerKm+0.5))
 	}
 
-	if len(f.PriorSpeedsKmh) >= minRidesForComparison {
-		if median := medianOf(f.PriorSpeedsKmh); median > 0 {
-			switch ratio := speed / median; {
-			case ratio >= 1.08:
-				text += " Das ist schneller als auf deinen letzten Fahrten."
-			case ratio <= 0.92:
-				text += " Das ist langsamer als auf deinen letzten Fahrten."
-			}
-		}
-	}
+	text += paceComparedToRecentRides(speed, f.PriorSpeedsKmh)
 
 	if f.IntensityFactor == nil {
 		text += " Wie anstrengend das für dich war, sagt das Tempo allerdings nicht: " +
@@ -618,6 +654,22 @@ func paceStatement(f RideFacts) (Statement, bool) {
 		{Value: decimal(f.distanceMeters()/1000, 1), Unit: "km", Label: "Distanz"},
 	}
 	return Statement{Text: text, Metric: metric, Metrics: metrics, Kind: "pace"}, true
+}
+
+// paceComparedToRecentRides is the sentence that places speed against the median of earlier rides, if any.
+func paceComparedToRecentRides(speed float64, priorSpeedsKmh []float64) string {
+	if len(priorSpeedsKmh) < minRidesForComparison {
+		return ""
+	}
+	if median := medianOf(priorSpeedsKmh); median > 0 {
+		switch ratio := speed / median; {
+		case ratio >= 1.08:
+			return " Das ist schneller als auf deinen letzten Fahrten."
+		case ratio <= 0.92:
+			return " Das ist langsamer als auf deinen letzten Fahrten."
+		}
+	}
+	return ""
 }
 
 // climbStatement reports the ride's best ascent in climbing speed (VAM) —
@@ -670,54 +722,76 @@ func climbStatement(f RideFacts) (Statement, bool) {
 // mentioning 0.2 m/s of wind would be noise.
 func contextStatements(f RideFacts) []Statement {
 	var out []Statement
+	for _, context := range []func(RideFacts) (Statement, bool){
+		windContextStatement, terrainContextStatement, temperatureContextStatement,
+	} {
+		if s, ok := context(f); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
 
+func windContextStatement(f RideFacts) (Statement, bool) {
 	// Per-heading wind beats the stored hourly average whenever GPS allows it:
 	// the average cancels itself out on an out-and-back (see Course).
 	if c := f.Course; c != nil && c.HasWind {
-		out = append(out, windShareStatement(*c))
-	} else if f.HeadwindMps != nil && absf(*f.HeadwindMps) >= 1.0 {
-		wind := *f.HeadwindMps
-		text := "Im Schnitt hattest du Gegenwind — der kostet Tempo bei gleicher Anstrengung, " +
-			"deine Geschwindigkeit sagt an so einem Tag weniger über deine Form aus."
-		if wind < 0 {
-			text = "Im Schnitt hattest du Rückenwind — dadurch fielen die Zeiten leichter als die Anstrengung vermuten lässt."
-		}
-		out = append(out, Statement{
-			Text:    text,
-			Metric:  fmt.Sprintf("⌀ %s m/s %s", decimal(absf(wind), 1), windLabel(wind)),
-			Metrics: []Stat{{Value: decimal(absf(wind), 1), Unit: "m/s", Label: windLabel(wind)}},
-			Kind:    "context",
-		})
+		return windShareStatement(*c), true
 	}
+	noticeable := f.HeadwindMps != nil && absf(*f.HeadwindMps) >= 1.0
+	if !noticeable {
+		return Statement{}, false
+	}
+	wind := *f.HeadwindMps
+	text := "Im Schnitt hattest du Gegenwind — der kostet Tempo bei gleicher Anstrengung, " +
+		"deine Geschwindigkeit sagt an so einem Tag weniger über deine Form aus."
+	if wind < 0 {
+		text = "Im Schnitt hattest du Rückenwind — dadurch fielen die Zeiten leichter als die Anstrengung vermuten lässt."
+	}
+	return Statement{
+		Text:    text,
+		Metric:  fmt.Sprintf("⌀ %s m/s %s", decimal(absf(wind), 1), windLabel(wind)),
+		Metrics: []Stat{{Value: decimal(absf(wind), 1), Unit: "m/s", Label: windLabel(wind)}},
+		Kind:    "context",
+	}, true
+}
 
+func terrainContextStatement(f RideFacts) (Statement, bool) {
 	if c := f.Course; c != nil && c.HasTerrain && (c.ClimbDistanceShare >= 0.15 || f.metersPerKm() >= 8) {
-		out = append(out, terrainStatement(*c, f.metersPerKm()))
-	} else if gain := f.ElevationGainMeters; gain != nil && *gain >= 300 {
-		out = append(out, Statement{
-			Text: "Die Strecke war hügelig. Bergauf steigt die Anstrengung stark an, " +
-				"auch wenn die Durchschnittsgeschwindigkeit dadurch niedriger aussieht.",
-			Metric:  fmt.Sprintf("%d Höhenmeter", int(*gain+0.5)),
-			Metrics: []Stat{{Value: fmt.Sprintf("%d", int(*gain+0.5)), Unit: "Höhenmeter"}},
-			Kind:    "context",
-		})
+		return terrainStatement(*c, f.metersPerKm()), true
 	}
-
-	if t := f.TemperatureCelsius; t != nil && (*t >= 27 || *t <= 5) {
-		text := "Es war heiß. Bei Hitze arbeitet der Kreislauf zusätzlich gegen die Wärme — " +
-			"der Puls liegt höher als sonst bei gleichem Tempo."
-		if *t <= 5 {
-			text = "Es war kalt. In der Kälte kommt der Kreislauf langsamer in Gang, " +
-				"der Puls bleibt am Anfang oft niedriger als die Anstrengung."
-		}
-		out = append(out, Statement{
-			Text:    text,
-			Metric:  fmt.Sprintf("⌀ %d °C", int(*t+0.5)),
-			Metrics: []Stat{{Value: fmt.Sprintf("%d", int(*t+0.5)), Unit: "°C", Label: "Temperatur"}},
-			Kind:    "context",
-		})
+	hilly := f.ElevationGainMeters != nil && *f.ElevationGainMeters >= 300
+	if !hilly {
+		return Statement{}, false
 	}
+	gain := *f.ElevationGainMeters
+	return Statement{
+		Text: "Die Strecke war hügelig. Bergauf steigt die Anstrengung stark an, " +
+			"auch wenn die Durchschnittsgeschwindigkeit dadurch niedriger aussieht.",
+		Metric:  fmt.Sprintf("%d Höhenmeter", int(gain+0.5)),
+		Metrics: []Stat{{Value: fmt.Sprintf("%d", int(gain+0.5)), Unit: "Höhenmeter"}},
+		Kind:    "context",
+	}, true
+}
 
-	return out
+func temperatureContextStatement(f RideFacts) (Statement, bool) {
+	t := f.TemperatureCelsius
+	noticeable := t != nil && (*t >= 27 || *t <= 5)
+	if !noticeable {
+		return Statement{}, false
+	}
+	text := "Es war heiß. Bei Hitze arbeitet der Kreislauf zusätzlich gegen die Wärme — " +
+		"der Puls liegt höher als sonst bei gleichem Tempo."
+	if *t <= 5 {
+		text = "Es war kalt. In der Kälte kommt der Kreislauf langsamer in Gang, " +
+			"der Puls bleibt am Anfang oft niedriger als die Anstrengung."
+	}
+	return Statement{
+		Text:    text,
+		Metric:  fmt.Sprintf("⌀ %d °C", int(*t+0.5)),
+		Metrics: []Stat{{Value: fmt.Sprintf("%d", int(*t+0.5)), Unit: "°C", Label: "Temperatur"}},
+		Kind:    "context",
+	}, true
 }
 
 func comparisonStatement(f RideFacts) (Statement, bool) {
