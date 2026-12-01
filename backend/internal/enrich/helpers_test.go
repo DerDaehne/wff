@@ -66,7 +66,7 @@ func storeOutdoorRide(t *testing.T, pool *pgxpool.Pool) int64 {
 	return activityID
 }
 
-// fakeOpenMeteo answers every request with the JSON body returns at that moment.
+// fakeOpenMeteo answers every request with the JSON that body returns at that moment.
 func fakeOpenMeteo(t *testing.T, body func() string) *openmeteo.Client {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

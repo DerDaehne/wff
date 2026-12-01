@@ -1,8 +1,5 @@
 package enrich_test
 
-// Integration test against a real Postgres instance. Skipped if DATABASE_URL
-// is unset — see backend/README.md for the scratch-cluster invocation.
-
 import (
 	"context"
 	"sync/atomic"
@@ -11,13 +8,7 @@ import (
 	"github.com/DerDaehne/wff/internal/enrich"
 )
 
-// TestPollerRetriesUntilDataAvailable simulates the real-world steady state
-// this whole feature exists for: ERA5 not having data yet on the first
-// attempt (the normal case, not an edge case — see arch-wff-enrichment).
-// A failed attempt must not crash and must remain a FindIncomplete
-// candidate; once the (fake) weather data becomes available, the next
-// attempt — i.e. what the ticker-driven poller would do on its next tick —
-// must complete it.
+// ERA5 lagging behind recent rides is the normal case: a miss must not fail and must leave a poll candidate.
 func TestIncompleteActivityStaysPollCandidateUntilWeatherArrives(t *testing.T) {
 	pool := openTestPool(t)
 	activityID := storeOutdoorRide(t, pool)
@@ -29,8 +20,7 @@ func TestIncompleteActivityStaysPollCandidateUntilWeatherArrives(t *testing.T) {
 		return pendingWeather
 	})
 
-	// First attempt: data not yet available. Must not error, must not
-	// complete, and the activity must remain a FindIncomplete candidate.
+	// First attempt: no data yet, so no error, not complete, still a candidate.
 	result, err := enrich.Activity(context.Background(), pool, client, activityID)
 	if err != nil {
 		t.Fatalf("first enrich.Activity: %v", err)

@@ -1,10 +1,5 @@
 package enrich_test
 
-// Integration test against a real Postgres instance (migrations
-// 000001-000006 applied) and a local fake Open-Meteo server. Skipped if
-// DATABASE_URL is unset — see backend/README.md for the scratch-cluster
-// invocation.
-
 import (
 	"context"
 	"fmt"

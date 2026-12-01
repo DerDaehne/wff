@@ -1,7 +1,4 @@
-// Package enrich buckets an activity's samples by UTC hour, derives a
-// headwind component per bucket from the rider's heading, fetches weather
-// via internal/openmeteo, and upserts into the enrichment table. No HTTP or
-// scheduling concerns here (see the async-trigger ticket).
+// Package enrich adds hourly weather and the headwind along the rider's heading to an activity's GPS hours.
 package enrich
 
 import (
@@ -13,10 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Result reports how many of an activity's hour-buckets got real weather
-// data this run. BucketsAttempted > BucketsEnriched means some buckets are
-// still waiting on ERA5 (the normal case for recent rides) — the caller
-// (async-trigger poller) uses this to decide whether to retry later.
+// Result counts hour buckets; fewer enriched than attempted means ERA5 has no data yet, so retry later.
 type Result struct {
 	BucketsAttempted int
 	BucketsEnriched  int
@@ -26,10 +20,7 @@ func (r Result) Complete() bool {
 	return r.BucketsAttempted > 0 && r.BucketsEnriched == r.BucketsAttempted
 }
 
-// Activity enriches one activity. Safe to call repeatedly: already-enriched
-// buckets are upserted with the same values, not-yet-available buckets are
-// simply retried. An activity with no GPS samples at all (e.g. an indoor
-// trainer ride) has zero buckets and is a no-op, not an error.
+// Activity is idempotent: enriched buckets are upserted again, missing ones retried; no GPS means no buckets.
 func Activity(ctx context.Context, pool *pgxpool.Pool, client *openmeteo.Client, activityID int64) (Result, error) {
 	buckets, err := loadBuckets(ctx, pool, activityID)
 	if err != nil {
@@ -138,8 +129,7 @@ func upsertBucket(ctx context.Context, pool *pgxpool.Pool, activityID int64, b b
 	return err
 }
 
-// BearingDeg is the standard great-circle initial bearing from (lat1,lon1)
-// to (lat2,lon2), in degrees clockwise from north (0-360).
+// BearingDeg is the initial great-circle bearing from point 1 to 2, in [0, 360) degrees clockwise from north.
 func BearingDeg(lat1, lon1, lat2, lon2 float64) float64 {
 	φ1, φ2 := lat1*math.Pi/180, lat2*math.Pi/180
 	Δλ := (lon2 - lon1) * math.Pi / 180
@@ -149,13 +139,7 @@ func BearingDeg(lat1, lon1, lat2, lon2 float64) float64 {
 	return math.Mod(θ+360, 360)
 }
 
-// HeadwindComponent projects wind velocity onto the rider's direction of
-// travel: positive = headwind, negative = tailwind. Nil if the bearing or
-// weather data isn't available.
-//
-// Exported together with BearingDeg because internal/analyze re-projects the
-// same stored wind vector per sample rather than per hour-bucket (#606) — the
-// trigonometry should exist once.
+// HeadwindComponent is the wind along the heading in m/s, positive against the rider; nil if an input is nil.
 func HeadwindComponent(bearingDeg, windDirectionDeg, windSpeedMps *float64) *float64 {
 	if bearingDeg == nil || windDirectionDeg == nil || windSpeedMps == nil {
 		return nil

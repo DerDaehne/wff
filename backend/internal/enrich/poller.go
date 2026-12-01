@@ -9,10 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// FindIncomplete returns IDs of activities that have GPS samples but fewer
-// enrichment rows than expected hour-buckets — candidates for a retry. An
-// activity with no GPS at all never appears here (Activity() is a no-op for
-// it, so "incomplete" doesn't apply).
+// FindIncomplete lists activities with fewer enrichment rows than GPS hours; GPS-less ones never appear.
 func FindIncomplete(ctx context.Context, pool *pgxpool.Pool) ([]int64, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT a.id
@@ -42,11 +39,7 @@ func FindIncomplete(ctx context.Context, pool *pgxpool.Pool) ([]int64, error) {
 	return ids, rows.Err()
 }
 
-// RunPoller retries incompletely-enriched activities on a fixed interval
-// until ctx is cancelled. A failed or partial attempt just leaves the
-// activity as a candidate for the next tick — see arch-wff-enrichment for
-// why ERA5's ~5 day ingest lag makes "not yet available" the normal steady
-// state for recent rides, not an error condition worth alerting on.
+// RunPoller retries incomplete activities each interval until ctx ends; ERA5 lags ~5 days, so misses are normal.
 func RunPoller(ctx context.Context, pool *pgxpool.Pool, client *openmeteo.Client, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
