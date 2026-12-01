@@ -1,98 +1,61 @@
 package profile_test
 
-// End-to-end test against a real Postgres instance and a real HTTP server,
-// reusing the passkey-login pattern from #551.
-
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/http/cookiejar"
-	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
-
-	"github.com/DerDaehne/wff/internal/auth"
-	"github.com/DerDaehne/wff/internal/db"
-	"github.com/DerDaehne/wff/internal/profile"
-	"github.com/descope/virtualwebauthn"
 )
 
-func TestSettingsGetAndUpdate(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
+// rider is a logged-in client of the test server.
+type rider struct {
+	srv    *testServer
+	client *http.Client
+}
+
+// step is one named part of a test; runSteps stops at the first failure because each builds on the last.
+type step struct {
+	name string
+	run  func(*testing.T, rider)
+}
+
+func runSteps(t *testing.T, r rider, steps []step) {
+	t.Helper()
+	for _, s := range steps {
+		if !t.Run(s.name, func(t *testing.T) { s.run(t, r) }) {
+			return
+		}
 	}
+}
 
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer pool.Close()
+func TestSettingsStartEmptyAndUpdatePartially(t *testing.T) {
+	srv := startTestServer(t)
+	username := fmt.Sprintf("settings-test-%d", time.Now().UnixNano())
+	runSteps(t, rider{srv, srv.registerRider(t, username, "Settings Test")}, []step{
+		{"a new rider's FTP, threshold and observed maximum are null", newRiderSettingsAreNull},
+		{"settings are refused without a session", settingsNeedASession},
+		{"setting only the FTP leaves the threshold null", settingOnlyFTP},
+		{"setting the threshold keeps the FTP", settingThresholdKeepsFTP},
+		{"a negative FTP is refused", negativeFTPIsRefused},
+	})
+}
 
-	listener, err := net.Listen("tcp", "localhost:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	server := httptest.NewUnstartedServer(nil)
-	server.Listener.Close()
-	server.Listener = listener
-
-	os.Setenv("WEBAUTHN_RPID", "localhost")
-	os.Setenv("WEBAUTHN_ORIGIN", "http://"+listener.Addr().String())
-	os.Setenv("COOKIE_SECURE", "false")
-
-	wa, err := auth.NewWebAuthn()
-	if err != nil {
-		t.Fatalf("NewWebAuthn: %v", err)
-	}
-	mux := http.NewServeMux()
-	auth.NewHandlers(pool, wa).Register(mux)
-	profile.NewHandlers(pool).Register(mux)
-	server.Config.Handler = mux
-	server.Start()
-	defer server.Close()
-
-	rp := virtualwebauthn.RelyingParty{Name: "WFF", ID: "localhost", Origin: server.URL}
-	stamp := time.Now().UnixNano()
-	username := fmt.Sprintf("settings-test-%d", stamp)
-
-	token, err := auth.CreateInvite(ctx, pool, username, "Settings Test")
-	if err != nil {
-		t.Fatalf("CreateInvite: %v", err)
-	}
-	jar, _ := cookiejar.New(nil)
-	client := &http.Client{Jar: jar}
-
-	attestationBody := getBody(t, client, server.URL+"/auth/invite/"+token, http.StatusOK)
-	attestationOptions, err := virtualwebauthn.ParseAttestationOptions(attestationBody)
-	if err != nil {
-		t.Fatalf("ParseAttestationOptions: %v", err)
-	}
-	authenticator := virtualwebauthn.NewAuthenticator()
-	credential := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
-	attestationResponse := virtualwebauthn.CreateAttestationResponse(rp, authenticator, credential, *attestationOptions)
-	postJSON(t, client, server.URL+"/auth/invite/"+token, attestationResponse, http.StatusCreated)
-
-	// Before any settings are configured, both fields must be null - callers
-	// downstream (analyze pipeline) rely on this to skip calculation cleanly.
-	initial := getJSON(t, client, server.URL+"/api/me/settings")
+// newRiderSettingsAreNull: the analyze pipeline relies on null to skip its calculation cleanly.
+func newRiderSettingsAreNull(t *testing.T, r rider) {
+	initial := getJSON(t, r.client, r.srv.url+"/api/me/settings")
 	if initial["ftp_watts"] != nil || initial["lthr_bpm"] != nil {
 		t.Fatalf("initial settings = %v, want both fields null", initial)
 	}
 	if initial["observed_max_hr"] != nil {
 		t.Fatalf("observed_max_hr = %v, want null for a rider with no rides yet", initial["observed_max_hr"])
 	}
+}
 
-	// Unauthenticated access must be rejected.
-	anon := &http.Client{}
-	resp, err := anon.Get(server.URL + "/api/me/settings")
+func settingsNeedASession(t *testing.T, r rider) {
+	resp, err := (&http.Client{}).Get(r.srv.url + "/api/me/settings")
 	if err != nil {
 		t.Fatalf("GET as anon: %v", err)
 	}
@@ -100,27 +63,30 @@ func TestSettingsGetAndUpdate(t *testing.T) {
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("GET as anon: status = %d, want 401", resp.StatusCode)
 	}
+}
 
-	// Set FTP only; LTHR must remain untouched (partial PATCH).
-	updated := patchJSON(t, client, server.URL+"/api/me/settings", `{"ftp_watts":250}`)
+func settingOnlyFTP(t *testing.T, r rider) {
+	updated := patchJSON(t, r.client, r.srv.url+"/api/me/settings", `{"ftp_watts":250}`)
 	if v, ok := updated["ftp_watts"].(float64); !ok || v != 250 {
 		t.Fatalf("after setting ftp_watts: got %v, want 250", updated["ftp_watts"])
 	}
 	if updated["lthr_bpm"] != nil {
 		t.Fatalf("after setting only ftp_watts: lthr_bpm = %v, want still null", updated["lthr_bpm"])
 	}
+}
 
-	// Now set LTHR too; FTP must be preserved.
-	updated = patchJSON(t, client, server.URL+"/api/me/settings", `{"lthr_bpm":165}`)
+func settingThresholdKeepsFTP(t *testing.T, r rider) {
+	updated := patchJSON(t, r.client, r.srv.url+"/api/me/settings", `{"lthr_bpm":165}`)
 	if v, ok := updated["ftp_watts"].(float64); !ok || v != 250 {
 		t.Fatalf("ftp_watts not preserved across partial PATCH: got %v, want 250", updated["ftp_watts"])
 	}
 	if v, ok := updated["lthr_bpm"].(float64); !ok || v != 165 {
 		t.Fatalf("lthr_bpm = %v, want 165", updated["lthr_bpm"])
 	}
+}
 
-	// Invalid values are rejected.
-	resp2, err := client.Do(mustPatchRequest(t, server.URL+"/api/me/settings", `{"ftp_watts":-5}`))
+func negativeFTPIsRefused(t *testing.T, r rider) {
+	resp2, err := r.client.Do(mustPatchRequest(t, r.srv.url+"/api/me/settings", `{"ftp_watts":-5}`))
 	if err != nil {
 		t.Fatalf("PATCH invalid ftp_watts: %v", err)
 	}
