@@ -1,6 +1,4 @@
-// Package openmeteo is a small client for Open-Meteo's Historical Weather
-// API (ERA5 archive). Non-commercial, keyless usage — see arch-wff-enrichment
-// for the usage-limit rationale.
+// Package openmeteo fetches hourly weather from Open-Meteo's keyless historical (ERA5 archive) API.
 package openmeteo
 
 import (
@@ -22,9 +20,7 @@ type Point struct {
 	HourBucket time.Time // must fall exactly on the hour; compared in UTC
 }
 
-// PointResult mirrors fitparse's nil-means-missing convention. All four
-// fields nil together means the hour isn't in the ERA5 archive yet — the
-// normal case for recently recorded rides (~5 day ingest lag), not an error.
+// PointResult fields are nil when missing; all nil means the hour is not in ERA5 yet (~5 day lag), not an error.
 type PointResult struct {
 	Point
 	TemperatureCelsius *float64
@@ -45,9 +41,7 @@ func New(baseURL string) *Client {
 	return &Client{baseURL: baseURL, http: &http.Client{Timeout: 30 * time.Second}}
 }
 
-// Fetch retrieves weather for every point in a single batched request
-// (Open-Meteo's multi-location comma-separated coordinates). Returns one
-// PointResult per input point, in the same order.
+// Fetch asks for all points in one request and returns one PointResult per point, in input order.
 func (c *Client) Fetch(ctx context.Context, points []Point) ([]PointResult, error) {
 	if len(points) == 0 {
 		return nil, nil
@@ -145,8 +139,7 @@ type locationResponse struct {
 	Hourly hourlyData `json:"hourly"`
 }
 
-// parseLocations handles Open-Meteo's response-shape quirk: a single
-// location returns one JSON object, multiple locations return a JSON array.
+// parseLocations accepts both shapes Open-Meteo answers with: an object for one location, an array for more.
 func parseLocations(body []byte) ([]locationResponse, error) {
 	var asArray []locationResponse
 	if err := json.Unmarshal(body, &asArray); err == nil {
