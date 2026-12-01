@@ -51,30 +51,8 @@ type Estimates struct {
 // estimate honest when older rides are edited or deleted. Cache it in a column
 // if the profile page ever gets slow.
 func EstimateThresholds(ctx context.Context, pool *pgxpool.Pool, userID int64) (Estimates, error) {
-	rows, err := pool.Query(ctx, `
-		SELECT id, started_at FROM activities
-		WHERE user_id = $1 AND started_at > now() - make_interval(days => $2)
-		ORDER BY started_at DESC`,
-		userID, estimateHistoryDays,
-	)
+	rides, err := recentEstimateRides(ctx, pool, userID)
 	if err != nil {
-		return Estimates{}, err
-	}
-	type ride struct {
-		id        int64
-		startedAt time.Time
-	}
-	var rides []ride
-	for rows.Next() {
-		var r ride
-		if err := rows.Scan(&r.id, &r.startedAt); err != nil {
-			rows.Close()
-			return Estimates{}, err
-		}
-		rides = append(rides, r)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return Estimates{}, err
 	}
 
@@ -84,29 +62,56 @@ func EstimateThresholds(ctx context.Context, pool *pgxpool.Pool, userID int64) (
 		if err != nil {
 			return Estimates{}, err
 		}
-
-		if best, ok := bestWindowAverage(powers, times, estimateWindow); ok {
-			if out.FTPWatts == nil || int(best+0.5) > out.FTPWatts.Best20Min {
-				out.FTPWatts = &Estimate{
-					Value:      int(best*ftpFromTwentyMin + 0.5),
-					Best20Min:  int(best + 0.5),
-					ActivityID: r.id,
-					RiddenAt:   r.startedAt,
-				}
-			}
-		}
-		if best, ok := bestWindowAverage(heartRates, times, estimateWindow); ok {
-			if out.LTHRBpm == nil || int(best+0.5) > out.LTHRBpm.Best20Min {
-				out.LTHRBpm = &Estimate{
-					Value:      int(best*lthrFromTwentyMin + 0.5),
-					Best20Min:  int(best + 0.5),
-					ActivityID: r.id,
-					RiddenAt:   r.startedAt,
-				}
-			}
-		}
+		out.FTPWatts = betterEstimate(out.FTPWatts, r, powers, times, ftpFromTwentyMin)
+		out.LTHRBpm = betterEstimate(out.LTHRBpm, r, heartRates, times, lthrFromTwentyMin)
 	}
 	return out, nil
+}
+
+type estimateRide struct {
+	id        int64
+	startedAt time.Time
+}
+
+// recentEstimateRides are the rider's rides of the last estimateHistoryDays, newest first.
+func recentEstimateRides(ctx context.Context, pool *pgxpool.Pool, userID int64) ([]estimateRide, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT id, started_at FROM activities
+		WHERE user_id = $1 AND started_at > now() - make_interval(days => $2)
+		ORDER BY started_at DESC`,
+		userID, estimateHistoryDays,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var rides []estimateRide
+	for rows.Next() {
+		var r estimateRide
+		if err := rows.Scan(&r.id, &r.startedAt); err != nil {
+			return nil, err
+		}
+		rides = append(rides, r)
+	}
+	return rides, rows.Err()
+}
+
+// betterEstimate keeps current unless the ride's best 20 minutes beat it; a tie keeps the newer ride, seen first.
+func betterEstimate(current *Estimate, r estimateRide, values []*float64, times []time.Time, share float64) *Estimate {
+	best, ok := bestWindowAverage(values, times, estimateWindow)
+	if !ok {
+		return current
+	}
+	if current != nil && int(best+0.5) <= current.Best20Min {
+		return current
+	}
+	return &Estimate{
+		Value:      int(best*share + 0.5),
+		Best20Min:  int(best + 0.5),
+		ActivityID: r.id,
+		RiddenAt:   r.startedAt,
+	}
 }
 
 func loadEffortSamples(ctx context.Context, pool *pgxpool.Pool, activityID int64) (powers, heartRates []*float64, times []time.Time, err error) {
@@ -152,13 +157,21 @@ func bestWindowAverage(values []*float64, times []time.Time, window time.Duratio
 	if len(values) != len(times) || len(values) < 2 {
 		return 0, false
 	}
+	weighted, elapsed, unbroken := weightedPrefixSums(values, times)
+	if !unbroken {
+		return bestWindowAverageSplit(values, times, window)
+	}
+	return bestSpanAverage(weighted, elapsed, window.Seconds())
+}
 
+// weightedPrefixSums are running sums of value*seconds and seconds; unbroken is false once a reading is missing.
+func weightedPrefixSums(values []*float64, times []time.Time) (weighted, elapsed []float64, unbroken bool) {
 	// Prefix sums of value*duration and of duration, over samples that have a
 	// value. A gap where the device recorded nothing simply contributes no
 	// duration, so a paused ride cannot fake a 20-minute effort.
 	n := len(values)
-	weighted := make([]float64, n)
-	elapsed := make([]float64, n)
+	weighted = make([]float64, n)
+	elapsed = make([]float64, n)
 	for i := 1; i < n; i++ {
 		seconds := times[i].Sub(times[i-1]).Seconds()
 		// A gap longer than a minute is a stop, not a sample interval: it must
@@ -174,14 +187,17 @@ func bestWindowAverage(values []*float64, times []time.Time, window time.Duratio
 		} else if seconds > 0 {
 			// A sample without a reading breaks the window: averaging over a
 			// stretch where the meter dropped out would overstate the effort.
-			return bestWindowAverageSplit(values, times, window)
+			return nil, nil, false
 		}
 	}
+	return weighted, elapsed, true
+}
 
-	wantSeconds := window.Seconds()
+// bestSpanAverage is the highest weighted average over any span of at least wantSeconds.
+func bestSpanAverage(weighted, elapsed []float64, wantSeconds float64) (float64, bool) {
 	best, found := 0.0, false
 	start := 0
-	for end := 1; end < n; end++ {
+	for end := 1; end < len(elapsed); end++ {
 		// Shrink only while the window would STILL be long enough afterwards.
 		// Shrinking until it is merely "no longer too long" overshoots: with a
 		// sampling interval that doesn't divide the window evenly (18 s steps
@@ -191,10 +207,12 @@ func bestWindowAverage(values []*float64, times []time.Time, window time.Duratio
 		for start+1 < end && elapsed[end]-elapsed[start+1] >= wantSeconds {
 			start++
 		}
-		if span := elapsed[end] - elapsed[start]; span >= wantSeconds {
-			if avg := (weighted[end] - weighted[start]) / span; !found || avg > best {
-				best, found = avg, true
-			}
+		span := elapsed[end] - elapsed[start]
+		if span < wantSeconds {
+			continue
+		}
+		if avg := (weighted[end] - weighted[start]) / span; !found || avg > best {
+			best, found = avg, true
 		}
 	}
 	return best, found
@@ -209,12 +227,15 @@ func bestWindowAverageSplit(values []*float64, times []time.Time, window time.Du
 		if i < len(values) && values[i] != nil {
 			continue
 		}
-		if i-start >= 2 {
-			if avg, ok := bestWindowAverage(values[start:i], times[start:i], window); ok && (!found || avg > best) {
-				best, found = avg, true
-			}
-		}
+		stretchStart := start
 		start = i + 1
+		if i-stretchStart < 2 {
+			continue
+		}
+		avg, ok := bestWindowAverage(values[stretchStart:i], times[stretchStart:i], window)
+		if ok && (!found || avg > best) {
+			best, found = avg, true
+		}
 	}
 	return best, found
 }
