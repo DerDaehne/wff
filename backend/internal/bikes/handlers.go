@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/DerDaehne/wff/internal/auth"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -43,7 +44,16 @@ func (h *Handlers) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := h.pool.Query(r.Context(), `
+	out, err := h.bikesWithTotals(r.Context(), userID, activeBikeID)
+	if err != nil {
+		http.Error(w, "could not load bikes", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, out)
+}
+
+func (h *Handlers) bikesWithTotals(ctx context.Context, userID int64, activeBikeID *int64) ([]Bike, error) {
+	rows, err := h.pool.Query(ctx, `
 		SELECT b.id, b.name, b.retired_at, b.chain_interval_km, b.chain_replaced_at_km,
 		       coalesce(sum(a.distance_meters), 0) / 1000.0,
 		       count(a.id),
@@ -58,48 +68,50 @@ func (h *Handlers) list(w http.ResponseWriter, r *http.Request) {
 		userID,
 	)
 	if err != nil {
-		http.Error(w, "could not load bikes", http.StatusInternalServerError)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 
 	out := []Bike{} // never null in the JSON response
 	for rows.Next() {
-		var id int64
-		var name string
-		var retiredAt *time.Time
-		var intervalKm, replacedAtKm, distanceKm, elevationGainMeters float64
-		var rideCount int
-		// Speed only over the time ridden outside (#1956): a bike on the
-		// trainer goes nowhere, so its trainer hours would slow it down.
-		var movingSeconds, outdoorSeconds int64
-		if err := rows.Scan(
-			&id, &name, &retiredAt, &intervalKm, &replacedAtKm, &distanceKm,
-			&rideCount, &movingSeconds, &outdoorSeconds, &elevationGainMeters,
-		); err != nil {
-			http.Error(w, "could not load bikes", http.StatusInternalServerError)
-			return
+		b, err := scanBike(rows, activeBikeID)
+		if err != nil {
+			return nil, err
 		}
-		out = append(out, Bike{
-			ID:                  id,
-			Name:                name,
-			Active:              activeBikeID != nil && *activeBikeID == id,
-			RetiredAt:           retiredAt,
-			DistanceKm:          distanceKm,
-			ChainIntervalKm:     intervalKm,
-			ChainDueKm:          chainDueKm(distanceKm, intervalKm, replacedAtKm),
-			RideCount:           rideCount,
-			MovingSeconds:       movingSeconds,
-			ElevationGainMeters: elevationGainMeters,
-			AvgSpeedKmh:         avgSpeedKmh(distanceKm, outdoorSeconds),
-		})
+		out = append(out, b)
 	}
-	if err := rows.Err(); err != nil {
-		http.Error(w, "could not load bikes", http.StatusInternalServerError)
-		return
-	}
+	return out, rows.Err()
+}
 
-	writeJSON(w, out)
+// scanBike reads one row of bikesWithTotals and derives the figures that are never stored.
+func scanBike(rows pgx.Rows, activeBikeID *int64) (Bike, error) {
+	var id int64
+	var name string
+	var retiredAt *time.Time
+	var intervalKm, replacedAtKm, distanceKm, elevationGainMeters float64
+	var rideCount int
+	// Speed only over the time ridden outside (#1956): a bike on the
+	// trainer goes nowhere, so its trainer hours would slow it down.
+	var movingSeconds, outdoorSeconds int64
+	if err := rows.Scan(
+		&id, &name, &retiredAt, &intervalKm, &replacedAtKm, &distanceKm,
+		&rideCount, &movingSeconds, &outdoorSeconds, &elevationGainMeters,
+	); err != nil {
+		return Bike{}, err
+	}
+	return Bike{
+		ID:                  id,
+		Name:                name,
+		Active:              activeBikeID != nil && *activeBikeID == id,
+		RetiredAt:           retiredAt,
+		DistanceKm:          distanceKm,
+		ChainIntervalKm:     intervalKm,
+		ChainDueKm:          chainDueKm(distanceKm, intervalKm, replacedAtKm),
+		RideCount:           rideCount,
+		MovingSeconds:       movingSeconds,
+		ElevationGainMeters: elevationGainMeters,
+		AvgSpeedKmh:         avgSpeedKmh(distanceKm, outdoorSeconds),
+	}, nil
 }
 
 func (h *Handlers) create(w http.ResponseWriter, r *http.Request) {
@@ -164,25 +176,7 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if body.Retired != nil {
-		if *body.Retired {
-			if _, err := h.pool.Exec(r.Context(),
-				`UPDATE bikes SET retired_at = now() WHERE id = $1`, bikeID,
-			); err != nil {
-				http.Error(w, "could not update bike", http.StatusInternalServerError)
-				return
-			}
-			// A retired bike can't stay the active one — new uploads would
-			// silently attach to a bike no longer in the rider's rotation.
-			if _, err := h.pool.Exec(r.Context(),
-				`UPDATE users SET active_bike_id = NULL WHERE id = $1 AND active_bike_id = $2`,
-				userID, bikeID,
-			); err != nil {
-				http.Error(w, "could not update bike", http.StatusInternalServerError)
-				return
-			}
-		} else if _, err := h.pool.Exec(r.Context(),
-			`UPDATE bikes SET retired_at = NULL WHERE id = $1`, bikeID,
-		); err != nil {
+		if err := h.setRetired(r.Context(), userID, bikeID, *body.Retired); err != nil {
 			http.Error(w, "could not update bike", http.StatusInternalServerError)
 			return
 		}
@@ -198,6 +192,23 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.list(w, r)
+}
+
+func (h *Handlers) setRetired(ctx context.Context, userID, bikeID int64, retired bool) error {
+	if !retired {
+		_, err := h.pool.Exec(ctx, `UPDATE bikes SET retired_at = NULL WHERE id = $1`, bikeID)
+		return err
+	}
+	if _, err := h.pool.Exec(ctx, `UPDATE bikes SET retired_at = now() WHERE id = $1`, bikeID); err != nil {
+		return err
+	}
+	// A retired bike can't stay the active one — new uploads would
+	// silently attach to a bike no longer in the rider's rotation.
+	_, err := h.pool.Exec(ctx,
+		`UPDATE users SET active_bike_id = NULL WHERE id = $1 AND active_bike_id = $2`,
+		userID, bikeID,
+	)
+	return err
 }
 
 func (h *Handlers) activate(w http.ResponseWriter, r *http.Request) {
