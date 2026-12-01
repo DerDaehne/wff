@@ -70,7 +70,7 @@ type RideFacts struct {
 	PriorSpeedsKmh []float64
 	// Course is nil without usable GPS; everything from it works without power or pulse.
 	Course *CourseStats
-	// StartedAt drives the subtitle. Zero time simply means no subtitle.
+	// StartedAt drives the subtitle, told in StartedAt's own zone; zero time means no subtitle.
 	StartedAt time.Time
 	// WeightKg turns climbing speed into W/kg; nil leaves that unsaid.
 	WeightKg *float64
@@ -277,15 +277,13 @@ var germanMonths = [...]string{
 	"Juli", "August", "September", "Oktober", "November", "Dezember",
 }
 
-// germanDate spells the date out by hand: Go has no locales, and a library for one line would be absurd.
+// germanDate spells the date out by hand in t's own zone: Go has no locales, and a library for one line is absurd.
 func germanDate(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	local := t.Local()
 	return fmt.Sprintf("%s, %d. %s · %02d:%02d",
-		germanWeekdays[int(local.Weekday())], local.Day(), germanMonths[int(local.Month())-1],
-		local.Hour(), local.Minute())
+		germanWeekdays[int(t.Weekday())], t.Day(), germanMonths[int(t.Month())-1], t.Hour(), t.Minute())
 }
 
 // PrimaryMetric values are API contract; an unknown or empty one falls back to the default order.

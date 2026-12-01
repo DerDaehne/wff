@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+	_ "time/tzdata" // the runtime images ship no zoneinfo, and ?tz= may name any IANA zone
 
 	"github.com/DerDaehne/wff/internal/analyze"
 	"github.com/DerDaehne/wff/internal/auth"
@@ -70,6 +71,12 @@ func (h *Handlers) story(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	location, err := viewerLocation(r.URL.Query().Get("tz"))
+	if err != nil {
+		http.Error(w, "invalid time zone", http.StatusBadRequest)
+		return
+	}
+
 	ride, err := h.loadRideForStory(r.Context(), activityID)
 	if err != nil || ride.ownerID != userID {
 		// Same 404 for "not yours" and "doesn't exist" — see samples().
@@ -84,7 +91,16 @@ func (h *Handlers) story(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	ride.facts.StartedAt = ride.facts.StartedAt.In(location)
 	writeActivitiesJSON(w, analyze.RideStory(ride.facts))
+}
+
+// viewerLocation is the IANA zone the viewer's browser sent, or the server's own when it sent none.
+func viewerLocation(name string) (*time.Location, error) {
+	if name == "" {
+		return time.Local, nil
+	}
+	return time.LoadLocation(name)
 }
 
 // rideForStory is a ride's analyze.RideFacts plus what the story steps need to fill in the rest.

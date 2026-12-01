@@ -162,8 +162,14 @@ export interface RideStory {
 }
 
 export async function getActivityStory(id: number): Promise<RideStory> {
-	const res = await apiFetch(`/api/activities/${id}/story`);
+	const res = await apiFetch(`/api/activities/${id}/story${viewerTimeZoneQuery()}`);
 	return res.json();
+}
+
+/** The server words the story's start time; this makes it read on the same clock as every other time here. */
+function viewerTimeZoneQuery(): string {
+	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	return zone ? `?tz=${encodeURIComponent(zone)}` : '';
 }
 
 /** Decimal comma like every backend-formatted number, so a value never reads "1.5" here and "1,5" there. */
