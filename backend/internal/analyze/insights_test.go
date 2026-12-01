@@ -53,7 +53,7 @@ func TestEveryInsightGivesAnActionAReasonAndASeverity(t *testing.T) {
 	}
 }
 
-// checkEveryInsightIsActionable checks there is advice for the case and each piece has an action, reason and severity.
+// checkEveryInsightIsActionable wants at least one insight, each with an action, a reason and a severity.
 func checkEveryInsightIsActionable(t *testing.T, name string, insights []Insight) {
 	t.Helper()
 	if len(insights) == 0 {

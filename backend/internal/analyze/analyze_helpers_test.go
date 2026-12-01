@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// openTestDatabase connects to DATABASE_URL and skips the test without it; backend/README.md shows how to start one.
+// openTestDatabase connects to DATABASE_URL, skipping the test without it (setup: backend/README.md).
 func openTestDatabase(t *testing.T) (context.Context, *pgxpool.Pool) {
 	t.Helper()
 	dbURL := os.Getenv("DATABASE_URL")

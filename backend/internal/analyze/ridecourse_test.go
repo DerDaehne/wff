@@ -191,7 +191,7 @@ func TestRideWithoutPowerOrHeartRateStillGetsRealStatements(t *testing.T) {
 	}
 }
 
-// hillyWindyRideWithoutSensors is 42 km with 620 m of climbing into a west wind, recorded without power or pulse.
+// hillyWindyRideWithoutSensors: 42 km, 620 m of climbing, wind from the west, no power or pulse recorded.
 func hillyWindyRideWithoutSensors() RideFacts {
 	course := &CourseStats{
 		DistanceMeters:      42000,

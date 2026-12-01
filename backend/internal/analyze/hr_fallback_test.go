@@ -108,7 +108,7 @@ func TestHeartRateLoadAssumesAThresholdUntilOneIsEntered(t *testing.T) {
 	checkHeartRateLoad(t, ctx, pool, activityID, "entered", 165, false)
 }
 
-// checkHeartRateLoad analyzes a ride at a steady 150 bpm and checks its load against wantLTHR and its assumed mark.
+// checkHeartRateLoad analyzes the steady 150 bpm ride and checks its load for wantLTHR and its assumed mark.
 func checkHeartRateLoad(t *testing.T, ctx context.Context, pool *pgxpool.Pool, activityID int64, label string, wantLTHR float64, wantAssumed bool) {
 	t.Helper()
 	if err := analyze.Activity(ctx, pool, activityID); err != nil {

@@ -1,6 +1,6 @@
 package analyze_test
 
-// Drives the real HTTP handlers end to end, so the load is checked as computed at upload, not only unit-tested.
+// Real HTTP end to end: the load must be computed at upload, not only in unit tests.
 
 import (
 	"bytes"
@@ -42,7 +42,7 @@ func TestUploadComputesMetricsAndTrainingLoadReflectsThem(t *testing.T) {
 	checkTrainingLoadShowsTheRide(t, client, serverURL)
 }
 
-// startAnalyzeServer serves the auth, profile, activities and analyze routes on a localhost origin passkeys accept.
+// startAnalyzeServer serves the app's routes on a localhost origin that the passkey ceremony accepts.
 func startAnalyzeServer(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	uploadDir := t.TempDir()
@@ -121,7 +121,7 @@ func uploadFixtureRide(t *testing.T, client *http.Client, serverURL string) int6
 	return uploaded.ActivityID
 }
 
-// checkTrainingLoadShowsTheRide checks that /api/training-load starts on the ride's day with its TSS and gives a tip.
+// checkTrainingLoadShowsTheRide: /api/training-load starts on the ride's day, with its TSS, and gives a tip.
 func checkTrainingLoadShowsTheRide(t *testing.T, client *http.Client, serverURL string) {
 	t.Helper()
 	loadResp := getJSON(t, client, serverURL+"/api/training-load")
