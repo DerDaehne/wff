@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 )
@@ -124,12 +124,21 @@ func assertMatchesGolden(t *testing.T, body, goldenPath string) {
 	}
 }
 
-// withNamedIDs swaps the database ids in a JSON body for stable names, so a golden file can pin the rest.
-func withNamedIDs(body string, rides map[string]int64) string {
-	for name, id := range rides {
-		body = strings.ReplaceAll(body, `"id":`+strconv.FormatInt(id, 10)+`,`, `"id":"`+name+`",`)
+// withNamedIDs swaps the ids in one JSON field for stable names, so a golden file can pin the rest of the body.
+func withNamedIDs(body, field string, names map[string]int64) string {
+	nameOf := map[string]string{}
+	for name, id := range names {
+		nameOf[strconv.FormatInt(id, 10)] = name
 	}
-	return body
+	pattern := regexp.MustCompile(`"` + field + `":(\d+)([,}])`)
+	return pattern.ReplaceAllStringFunc(body, func(match string) string {
+		m := pattern.FindStringSubmatch(match)
+		name, ok := nameOf[m[1]]
+		if !ok {
+			return match
+		}
+		return `"` + field + `":"` + name + `"` + m[2]
+	})
 }
 
 // assertErrorResponse checks a GET's status and its exact error text, which the frontend shows to riders.
