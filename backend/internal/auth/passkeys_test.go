@@ -77,10 +77,7 @@ func TestAddedPasskeySignsInToTheSameAccount(t *testing.T) {
 
 	mustPost(t, rider.client, s.url+"/auth/logout", "", http.StatusNoContent)
 	signIn(t, s, rider.client, rider.username, laptop, credential)
-	me := mustGetJSON(t, rider.client, s.url+"/api/me")
-	if me["user_id"] != float64(rider.id) {
-		t.Fatalf("after signing in with the added passkey: /api/me = %v, want user_id %d", me, rider.id)
-	}
+	assertSignedInAs(t, s, rider)
 }
 
 // addPasskey runs the add-passkey ceremony on a new authenticator and checks the options it was offered.
@@ -99,11 +96,7 @@ func addPasskey(t *testing.T, s *authServer, rider *registeredUser, name string)
 		t.Fatalf("add-passkey options do not exclude the existing passkey: %v", options.ExcludeCredentials)
 	}
 
-	authenticator := virtualwebauthn.NewAuthenticatorWithOptions(virtualwebauthn.AuthenticatorOptions{
-		UserHandle:     []byte(options.UserID),
-		BackupEligible: true,
-	})
-	credential := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
+	authenticator, credential := newPasskey(options)
 	attestation := virtualwebauthn.CreateAttestationResponse(s.rp, authenticator, credential, *options)
 	var created passkeyJSON
 	if err := json.Unmarshal([]byte(mustPostBody(t, rider.client, s.url+"/api/passkeys/finish", attestation, http.StatusCreated)), &created); err != nil {
@@ -111,18 +104,6 @@ func addPasskey(t *testing.T, s *authServer, rider *registeredUser, name string)
 	}
 	authenticator.AddCredential(credential)
 	return created, authenticator, credential
-}
-
-// signIn runs the passkey login ceremony for username with the given credential.
-func signIn(t *testing.T, s *authServer, client *http.Client, username string, authenticator virtualwebauthn.Authenticator, credential virtualwebauthn.Credential) {
-	t.Helper()
-	request := fmt.Sprintf(`{"username":%q}`, username)
-	options, err := virtualwebauthn.ParseAssertionOptions(mustPostBody(t, client, s.url+"/auth/login/begin", request, http.StatusOK))
-	if err != nil {
-		t.Fatalf("ParseAssertionOptions: %v", err)
-	}
-	assertion := virtualwebauthn.CreateAssertionResponse(s.rp, authenticator, credential, *options)
-	mustPost(t, client, s.url+"/auth/login/finish", assertion, http.StatusOK)
 }
 
 func TestAddPasskeyFinishWithoutCeremonyIsRejected(t *testing.T) {

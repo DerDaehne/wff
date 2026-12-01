@@ -1,12 +1,9 @@
 package auth_test
 
 import (
-	"context"
-	"io"
 	"net/http"
 	"testing"
 
-	"github.com/DerDaehne/wff/internal/auth"
 	"github.com/descope/virtualwebauthn"
 )
 
@@ -29,26 +26,13 @@ func beginRegistration(t *testing.T, s *authServer, token string) pendingRegistr
 
 // attestation signs the pending ceremony's challenge with a fresh credential.
 func (p pendingRegistration) attestation(s *authServer) string {
-	authenticator := virtualwebauthn.NewAuthenticatorWithOptions(virtualwebauthn.AuthenticatorOptions{
-		UserHandle:     []byte(p.options.UserID),
-		BackupEligible: true,
-	})
-	credential := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
+	authenticator, credential := newPasskey(p.options)
 	return virtualwebauthn.CreateAttestationResponse(s.rp, authenticator, credential, *p.options)
-}
-
-func createInvite(t *testing.T, s *authServer, username string) string {
-	t.Helper()
-	token, err := auth.CreateInvite(context.Background(), s.pool, username, "Rider A")
-	if err != nil {
-		t.Fatalf("CreateInvite(%s): %v", username, err)
-	}
-	return token
 }
 
 func TestInviteRedemptionWithoutCeremonyIsRejected(t *testing.T) {
 	s := startAuthServer(t)
-	token := createInvite(t, s, uniqueName("rider-a"))
+	token := s.invite(t, uniqueName("rider-a"), "Rider A")
 	attestation := beginRegistration(t, s, token).attestation(s)
 
 	t.Run("no ceremony cookie", func(t *testing.T) {
@@ -73,7 +57,7 @@ func TestInviteRedemptionWithoutCeremonyIsRejected(t *testing.T) {
 
 func TestInviteRedemptionWithInvalidAttestationIsRejectedAndInviteStaysOpen(t *testing.T) {
 	s := startAuthServer(t)
-	token := createInvite(t, s, uniqueName("rider-a"))
+	token := s.invite(t, uniqueName("rider-a"), "Rider A")
 	pending := beginRegistration(t, s, token)
 
 	mustPost(t, pending.client, s.url+"/auth/invite/"+token, `{}`, http.StatusBadRequest)
@@ -83,7 +67,7 @@ func TestInviteRedemptionWithInvalidAttestationIsRejectedAndInviteStaysOpen(t *t
 
 func TestInviteCanBeRedeemedOnlyOnce(t *testing.T) {
 	s := startAuthServer(t)
-	token := createInvite(t, s, uniqueName("rider-a"))
+	token := s.invite(t, uniqueName("rider-a"), "Rider A")
 	first := beginRegistration(t, s, token)
 	second := beginRegistration(t, s, token)
 
@@ -99,25 +83,11 @@ func TestInviteForTakenUsernameFailsAndStaysOpen(t *testing.T) {
 	s := startAuthServer(t)
 	username := uniqueName("rider-a")
 	s.register(t, username, "Rider A")
-	token := createInvite(t, s, username)
+	token := s.invite(t, username, "Rider A")
 	pending := beginRegistration(t, s, token)
 
 	mustPost(t, pending.client, s.url+"/auth/invite/"+token, pending.attestation(s), http.StatusInternalServerError)
 
 	mustGetStatus(t, pending.client, s.url+"/api/me", http.StatusUnauthorized)
 	beginRegistration(t, s, token)
-}
-
-func doRequest(t *testing.T, req *http.Request) (int, string) {
-	t.Helper()
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("%s %s: %v", req.Method, req.URL, err)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("read body: %v", err)
-	}
-	return resp.StatusCode, string(body)
 }
