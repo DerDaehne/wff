@@ -76,41 +76,11 @@ const (
 // The weeks come from the database (date_trunc does the calendar work), the
 // wording from here — same split as everywhere else in this package.
 func WeeklyProgress(ctx context.Context, pool *pgxpool.Pool, userID int64) (Progress, error) {
-	rows, err := pool.Query(ctx, `
-		SELECT date_trunc('week', started_at)::date AS week_start,
-		       count(*),
-		       coalesce(sum(distance_meters), 0),
-		       coalesce(sum(moving_seconds), 0),
-		       coalesce(sum(moving_seconds) FILTER (WHERE indoor), 0),
-		       coalesce(sum(elevation_gain_meters), 0),
-		       coalesce(sum(training_stress_score), 0)
-		FROM activities
-		WHERE user_id = $1 AND started_at > now() - make_interval(weeks => $2)
-		GROUP BY week_start
-		ORDER BY week_start`,
-		userID, progressWeeks,
-	)
+	weeks, err := loadProgressWeeks(ctx, pool, userID)
 	if err != nil {
 		return Progress{}, err
 	}
-	defer rows.Close()
-
-	var progress Progress
-	for rows.Next() {
-		var w Week
-		if err := rows.Scan(&w.Start, &w.Rides, &w.DistanceMeters, &w.MovingSeconds,
-			&w.IndoorMovingSeconds, &w.ElevationGainMeters, &w.TSS); err != nil {
-			return Progress{}, err
-		}
-		if s := w.outdoorSeconds(); s > 0 {
-			speed := w.DistanceMeters / float64(s) * 3.6
-			w.AvgSpeedKmh = &speed
-		}
-		progress.Weeks = append(progress.Weeks, w)
-	}
-	if err := rows.Err(); err != nil {
-		return Progress{}, err
-	}
+	progress := Progress{Weeks: weeks}
 	progress.CurrentStreakWeeks = currentStreakWeeks(progress.Weeks, time.Now())
 	progress.MostlyIndoor = mostlyIndoor(progress.Weeks, time.Now())
 
@@ -127,23 +97,64 @@ func WeeklyProgress(ctx context.Context, pool *pgxpool.Pool, userID int64) (Prog
 	if err != nil {
 		return Progress{}, err
 	}
-
-	var lthrBpm *int
-	var birthYear *int
-	if err := pool.QueryRow(ctx, `SELECT lthr_bpm, birth_year FROM users WHERE id = $1`, userID).
-		Scan(&lthrBpm, &birthYear); err != nil {
-		return Progress{}, err
-	}
-	observedMax, err := ObservedMax(ctx, pool, userID)
-	if err != nil {
-		return Progress{}, err
-	}
-	effectiveLthr, assumed := EffectiveLTHR(lthrBpm, observedMax, birthYear)
-	progress.Zones, err = RecentZones(ctx, pool, userID, effectiveLthr, assumed)
+	progress.Zones, err = recentZonesOnEffectiveThreshold(ctx, pool, userID)
 	if err != nil {
 		return Progress{}, err
 	}
 	return progress, nil
+}
+
+// loadProgressWeeks sums the rides of the last progressWeeks per calendar week, oldest first.
+func loadProgressWeeks(ctx context.Context, pool *pgxpool.Pool, userID int64) ([]Week, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT date_trunc('week', started_at)::date AS week_start,
+		       count(*),
+		       coalesce(sum(distance_meters), 0),
+		       coalesce(sum(moving_seconds), 0),
+		       coalesce(sum(moving_seconds) FILTER (WHERE indoor), 0),
+		       coalesce(sum(elevation_gain_meters), 0),
+		       coalesce(sum(training_stress_score), 0)
+		FROM activities
+		WHERE user_id = $1 AND started_at > now() - make_interval(weeks => $2)
+		GROUP BY week_start
+		ORDER BY week_start`,
+		userID, progressWeeks,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var weeks []Week
+	for rows.Next() {
+		var w Week
+		if err := rows.Scan(&w.Start, &w.Rides, &w.DistanceMeters, &w.MovingSeconds,
+			&w.IndoorMovingSeconds, &w.ElevationGainMeters, &w.TSS); err != nil {
+			return nil, err
+		}
+		if s := w.outdoorSeconds(); s > 0 {
+			speed := w.DistanceMeters / float64(s) * 3.6
+			w.AvgSpeedKmh = &speed
+		}
+		weeks = append(weeks, w)
+	}
+	return weeks, rows.Err()
+}
+
+// recentZonesOnEffectiveThreshold judges the recent weeks' zones on the rider's own or assumed threshold.
+func recentZonesOnEffectiveThreshold(ctx context.Context, pool *pgxpool.Pool, userID int64) (ZoneDistribution, error) {
+	var lthrBpm *int
+	var birthYear *int
+	if err := pool.QueryRow(ctx, `SELECT lthr_bpm, birth_year FROM users WHERE id = $1`, userID).
+		Scan(&lthrBpm, &birthYear); err != nil {
+		return ZoneDistribution{}, err
+	}
+	observedMax, err := ObservedMax(ctx, pool, userID)
+	if err != nil {
+		return ZoneDistribution{}, err
+	}
+	effectiveLthr, assumed := EffectiveLTHR(lthrBpm, observedMax, birthYear)
+	return RecentZones(ctx, pool, userID, effectiveLthr, assumed)
 }
 
 // mondayOfWeek is the ISO week start (Monday, 00:00 UTC) containing t —
@@ -211,95 +222,11 @@ func progressStatements(weeks []Week) []Statement {
 	earlier := weeks[len(weeks)-trendBlockWeeks*2 : len(weeks)-trendBlockWeeks]
 
 	var out []Statement
-
-	// Weeks mostly on the trainer (#1958): the training is in the time, not
-	// in km, so the time is what gets compared, and the km say nothing about
-	// how much was trained.
-	recentHours, earlierHours := blockHours(recent), blockHours(earlier)
-	winter := blockIndoorHours(recent)*2 > recentHours
-	if winter && earlierHours > 0 {
-		lead := "Du trainierst gerade vor allem drinnen"
-		switch ratio := recentHours / earlierHours; {
-		case ratio >= 1.15:
-			lead += " — und mehr als vor zwei Monaten. Genau so bleibt die Form über den Winter."
-		case ratio <= 0.85:
-			lead += ", insgesamt etwas weniger als vor zwei Monaten. Auch kürzere Einheiten auf " +
-				"dem Trainer halten die Form, wenn sie regelmäßig sind."
-		default:
-			lead += ", etwa so viel wie vor zwei Monaten."
-		}
-		out = append(out, Statement{
-			Text: lead + " Drinnen zählen Zeit und Puls, nicht Kilometer.",
-			Metric: fmt.Sprintf("%s h in 4 Wochen · davor %s h, davon drinnen %s h",
-				decimal(recentHours, 1), decimal(earlierHours, 1), decimal(blockIndoorHours(recent), 1)),
-			Metrics: []Stat{
-				{Value: decimal(recentHours, 1), Unit: "h", Label: "Letzte 4 Wochen"},
-				{Value: decimal(earlierHours, 1), Unit: "h", Label: "Davor"},
-			},
-			Kind: "trend",
-		})
-	}
-
-	// Speed (first, outside a trainer winter): it is the number riders actually
-	// feel, and the reason this view exists at all. Outside only, see blockSpeed.
-	recentSpeed, earlierSpeed := blockSpeed(recent), blockSpeed(earlier)
-	if recentSpeed > 0 && earlierSpeed > 0 {
-		delta := recentSpeed - earlierSpeed
-		text := ""
-		switch {
-		case delta >= 0.5:
-			text = fmt.Sprintf(
-				"Du fährst inzwischen im Schnitt %s km/h schneller als vor zwei Monaten.",
-				decimal(delta, 1))
-		case delta <= -0.5:
-			text = fmt.Sprintf(
-				"Dein Schnitt liegt aktuell %s km/h unter dem von vor zwei Monaten.",
-				decimal(-delta, 1))
-		default:
-			text = "Dein Tempo ist über die letzten Wochen etwa gleich geblieben."
-		}
-		// The caveat is not optional politeness: without it the app would sell
-		// a run of tailwind or a flatter route as fitness.
-		text += " Tempo hängt allerdings auch an Wind, Steigung und Strecke — über mehrere Wochen " +
-			"gemittelt ist es ein guter Hinweis, aber kein Beweis."
-		out = append(out, Statement{
-			Text:   text,
-			Metric: fmt.Sprintf("⌀ %s km/h zuletzt · %s km/h davor", decimal(recentSpeed, 1), decimal(earlierSpeed, 1)),
-			Metrics: []Stat{
-				{Value: decimal(recentSpeed, 1), Unit: "km/h", Label: "Zuletzt"},
-				{Value: decimal(earlierSpeed, 1), Unit: "km/h", Label: "Davor"},
-			},
-			Kind: "trend",
-		})
-	}
-
-	recentKm, earlierKm := blockDistanceKm(recent), blockDistanceKm(earlier)
-	if earlierKm > 0 && !winter {
-		switch ratio := recentKm / earlierKm; {
-		case ratio >= 1.15:
-			out = append(out, Statement{
-				Text: "Du fährst deutlich mehr Kilometer als vor zwei Monaten — genau so wächst " +
-					"Ausdauer.",
-				Metric: fmt.Sprintf("%d km in 4 Wochen · davor %d km", int(recentKm+0.5), int(earlierKm+0.5)),
-				Metrics: []Stat{
-					{Value: fmt.Sprintf("%d", int(recentKm+0.5)), Unit: "km", Label: "Letzte 4 Wochen"},
-					{Value: fmt.Sprintf("%d", int(earlierKm+0.5)), Unit: "km", Label: "Davor"},
-				},
-				Kind: "trend",
-			})
-		// Fewer km are less riding only if the time went down too: km lost to
-		// the trainer are not training lost (#1956).
-		case ratio <= 0.85 && earlierHours > 0 && recentHours/earlierHours <= 0.85:
-			out = append(out, Statement{
-				Text: "Du bist zuletzt weniger unterwegs gewesen als davor. Kein Drama — aber wenn du " +
-					"aufbauen willst, ist regelmäßiges Fahren der wirksamste Hebel.",
-				Metric: fmt.Sprintf("%d km in 4 Wochen · davor %d km", int(recentKm+0.5), int(earlierKm+0.5)),
-				Metrics: []Stat{
-					{Value: fmt.Sprintf("%d", int(recentKm+0.5)), Unit: "km", Label: "Letzte 4 Wochen"},
-					{Value: fmt.Sprintf("%d", int(earlierKm+0.5)), Unit: "km", Label: "Davor"},
-				},
-				Kind: "trend",
-			})
+	for _, trend := range []func(recent, earlier []Week) (Statement, bool){
+		trainerWinterStatement, speedTrendStatement, distanceTrendStatement,
+	} {
+		if s, ok := trend(recent, earlier); ok {
+			out = append(out, s)
 		}
 	}
 
@@ -311,6 +238,107 @@ func progressStatements(weeks []Week) []Statement {
 		})
 	}
 	return out
+}
+
+// isTrainerWinter: more than half of the block's riding time was on a trainer.
+func isTrainerWinter(recent []Week) bool {
+	return blockIndoorHours(recent)*2 > blockHours(recent)
+}
+
+// Weeks mostly on the trainer (#1958): the training is in the time, not
+// in km, so the time is what gets compared, and the km say nothing about
+// how much was trained.
+func trainerWinterStatement(recent, earlier []Week) (Statement, bool) {
+	recentHours, earlierHours := blockHours(recent), blockHours(earlier)
+	if !isTrainerWinter(recent) || earlierHours <= 0 {
+		return Statement{}, false
+	}
+	lead := "Du trainierst gerade vor allem drinnen"
+	switch ratio := recentHours / earlierHours; {
+	case ratio >= 1.15:
+		lead += " — und mehr als vor zwei Monaten. Genau so bleibt die Form über den Winter."
+	case ratio <= 0.85:
+		lead += ", insgesamt etwas weniger als vor zwei Monaten. Auch kürzere Einheiten auf " +
+			"dem Trainer halten die Form, wenn sie regelmäßig sind."
+	default:
+		lead += ", etwa so viel wie vor zwei Monaten."
+	}
+	return Statement{
+		Text: lead + " Drinnen zählen Zeit und Puls, nicht Kilometer.",
+		Metric: fmt.Sprintf("%s h in 4 Wochen · davor %s h, davon drinnen %s h",
+			decimal(recentHours, 1), decimal(earlierHours, 1), decimal(blockIndoorHours(recent), 1)),
+		Metrics: []Stat{
+			{Value: decimal(recentHours, 1), Unit: "h", Label: "Letzte 4 Wochen"},
+			{Value: decimal(earlierHours, 1), Unit: "h", Label: "Davor"},
+		},
+		Kind: "trend",
+	}, true
+}
+
+// Speed (first, outside a trainer winter): it is the number riders actually
+// feel, and the reason this view exists at all. Outside only, see blockSpeed.
+func speedTrendStatement(recent, earlier []Week) (Statement, bool) {
+	recentSpeed, earlierSpeed := blockSpeed(recent), blockSpeed(earlier)
+	if recentSpeed <= 0 || earlierSpeed <= 0 {
+		return Statement{}, false
+	}
+	delta := recentSpeed - earlierSpeed
+	text := ""
+	switch {
+	case delta >= 0.5:
+		text = fmt.Sprintf(
+			"Du fährst inzwischen im Schnitt %s km/h schneller als vor zwei Monaten.",
+			decimal(delta, 1))
+	case delta <= -0.5:
+		text = fmt.Sprintf(
+			"Dein Schnitt liegt aktuell %s km/h unter dem von vor zwei Monaten.",
+			decimal(-delta, 1))
+	default:
+		text = "Dein Tempo ist über die letzten Wochen etwa gleich geblieben."
+	}
+	// The caveat is not optional politeness: without it the app would sell
+	// a run of tailwind or a flatter route as fitness.
+	text += " Tempo hängt allerdings auch an Wind, Steigung und Strecke — über mehrere Wochen " +
+		"gemittelt ist es ein guter Hinweis, aber kein Beweis."
+	return Statement{
+		Text:   text,
+		Metric: fmt.Sprintf("⌀ %s km/h zuletzt · %s km/h davor", decimal(recentSpeed, 1), decimal(earlierSpeed, 1)),
+		Metrics: []Stat{
+			{Value: decimal(recentSpeed, 1), Unit: "km/h", Label: "Zuletzt"},
+			{Value: decimal(earlierSpeed, 1), Unit: "km/h", Label: "Davor"},
+		},
+		Kind: "trend",
+	}, true
+}
+
+func distanceTrendStatement(recent, earlier []Week) (Statement, bool) {
+	recentKm, earlierKm := blockDistanceKm(recent), blockDistanceKm(earlier)
+	if earlierKm <= 0 || isTrainerWinter(recent) {
+		return Statement{}, false
+	}
+	recentHours, earlierHours := blockHours(recent), blockHours(earlier)
+	var text string
+	switch ratio := recentKm / earlierKm; {
+	case ratio >= 1.15:
+		text = "Du fährst deutlich mehr Kilometer als vor zwei Monaten — genau so wächst " +
+			"Ausdauer."
+	// Fewer km are less riding only if the time went down too: km lost to
+	// the trainer are not training lost (#1956).
+	case ratio <= 0.85 && earlierHours > 0 && recentHours/earlierHours <= 0.85:
+		text = "Du bist zuletzt weniger unterwegs gewesen als davor. Kein Drama — aber wenn du " +
+			"aufbauen willst, ist regelmäßiges Fahren der wirksamste Hebel."
+	default:
+		return Statement{}, false
+	}
+	return Statement{
+		Text:   text,
+		Metric: fmt.Sprintf("%d km in 4 Wochen · davor %d km", int(recentKm+0.5), int(earlierKm+0.5)),
+		Metrics: []Stat{
+			{Value: fmt.Sprintf("%d", int(recentKm+0.5)), Unit: "km", Label: "Letzte 4 Wochen"},
+			{Value: fmt.Sprintf("%d", int(earlierKm+0.5)), Unit: "km", Label: "Davor"},
+		},
+		Kind: "trend",
+	}, true
 }
 
 // blockSpeed is distance over the time ridden outside: minutes on a trainer
