@@ -38,31 +38,40 @@ func Activity(ctx context.Context, pool *pgxpool.Pool, activityID int64) error {
 	}
 
 	if len(powerWatts) > 0 {
-		// Independent of FTP: a power curve is raw sustained output, and
-		// #594 means to estimate FTP FROM it — it can't itself wait on one
-		// already being configured (#592).
-		if err := ComputePowerCurve(ctx, pool, activityID); err != nil {
-			return err
-		}
+		return storePowerLoad(ctx, pool, activityID, powerWatts, movingSeconds, ftpWatts)
+	}
+	return storeHeartRateLoad(ctx, pool, activityID, userID, lthrBpm, birthYear)
+}
 
-		if ftpWatts == nil {
-			return nil
-		}
-		metrics := ComputePowerMetrics(powerWatts, movingSeconds, *ftpWatts)
-		if metrics == nil {
-			return nil
-		}
-		_, err := pool.Exec(ctx, `
-			UPDATE activities SET
-				normalized_power_watts = $2,
-				intensity_factor = $3,
-				training_stress_score = $4
-			WHERE id = $1`,
-			activityID, metrics.NormalizedPowerWatts, metrics.IntensityFactor, metrics.TSS,
-		)
+// storePowerLoad writes the ride's power curve and, with an FTP, its NP, IF and TSS.
+func storePowerLoad(ctx context.Context, pool *pgxpool.Pool, activityID int64, powerWatts []float64, movingSeconds int, ftpWatts *int) error {
+	// Independent of FTP: a power curve is raw sustained output, and
+	// #594 means to estimate FTP FROM it — it can't itself wait on one
+	// already being configured (#592).
+	if err := ComputePowerCurve(ctx, pool, activityID); err != nil {
 		return err
 	}
 
+	if ftpWatts == nil {
+		return nil
+	}
+	metrics := ComputePowerMetrics(powerWatts, movingSeconds, *ftpWatts)
+	if metrics == nil {
+		return nil
+	}
+	_, err := pool.Exec(ctx, `
+		UPDATE activities SET
+			normalized_power_watts = $2,
+			intensity_factor = $3,
+			training_stress_score = $4
+		WHERE id = $1`,
+		activityID, metrics.NormalizedPowerWatts, metrics.IntensityFactor, metrics.TSS,
+	)
+	return err
+}
+
+// storeHeartRateLoad writes IF and TSS from the pulse trace, on the rider's own or an assumed threshold.
+func storeHeartRateLoad(ctx context.Context, pool *pgxpool.Pool, activityID, userID int64, lthrBpm, birthYear *int) error {
 	// The same threshold the zones use (#1955): the rider's own, else the
 	// stand-in from the hardest plausible pulse, so a ride on a trainer counts
 	// towards fitness before anyone entered a threshold. Assumed marks it, and
