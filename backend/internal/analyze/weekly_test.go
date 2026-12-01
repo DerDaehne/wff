@@ -122,7 +122,7 @@ func TestBlockSpeedIsDistanceOverTime(t *testing.T) {
 }
 
 // A streak counts back from the latest week with a ride; more than 7 days between entries ends it.
-func TestCurrentStreakWeeks(t *testing.T) {
+func TestCurrentStreakCountsTheUnbrokenWeeksUpToTheLatest(t *testing.T) {
 	t.Run("no weeks at all", func(t *testing.T) {
 		if got := currentStreakWeeks(nil, time.Now()); got != 0 {
 			t.Errorf("currentStreakWeeks(nil) = %d, want 0", got)
@@ -150,30 +150,30 @@ func TestCurrentStreakWeeks(t *testing.T) {
 			t.Errorf("currentStreakWeeks = %d, want 3 (only the last unbroken run)", got)
 		}
 	})
+}
 
-	// The calendar ends a streak too, or a rider who stopped weeks ago keeps their old streak forever.
-	t.Run("a streak that's over doesn't keep counting", func(t *testing.T) {
-		w := weeks(5, func(int) float64 { return 50 }, func(int) float64 { return 25 })
-		lastActive := w[len(w)-1].Start
-		t.Run("still within the grace week", func(t *testing.T) {
-			now := lastActive.AddDate(0, 0, 7) // one week later, same as the grace boundary
-			if got := currentStreakWeeks(w, now); got != 5 {
-				t.Errorf("currentStreakWeeks = %d, want 5 (streak survives the week right after)", got)
-			}
-		})
-		t.Run("a full week with nothing logged ends it", func(t *testing.T) {
-			// Days +7 to +13 are the grace week; the streak breaks only once now reaches the week after it.
-			now := lastActive.AddDate(0, 0, 14)
-			if got := currentStreakWeeks(w, now); got != 0 {
-				t.Errorf("currentStreakWeeks = %d, want 0 (a whole week has passed with no ride)", got)
-			}
-		})
-		t.Run("two months later it's definitely over", func(t *testing.T) {
-			now := lastActive.AddDate(0, 0, 56)
-			if got := currentStreakWeeks(w, now); got != 0 {
-				t.Errorf("currentStreakWeeks = %d, want 0 (long gone stale)", got)
-			}
-		})
+// The calendar ends a streak too, or a rider who stopped weeks ago keeps their old streak forever.
+func TestCurrentStreakEndsOnceAWholeWeekPassesWithoutARide(t *testing.T) {
+	w := weeks(5, func(int) float64 { return 50 }, func(int) float64 { return 25 })
+	lastActive := w[len(w)-1].Start
+	t.Run("still within the grace week", func(t *testing.T) {
+		now := lastActive.AddDate(0, 0, 7) // one week later, same as the grace boundary
+		if got := currentStreakWeeks(w, now); got != 5 {
+			t.Errorf("currentStreakWeeks = %d, want 5 (streak survives the week right after)", got)
+		}
+	})
+	t.Run("a full week with nothing logged ends it", func(t *testing.T) {
+		// Days +7 to +13 are the grace week; the streak breaks only once now reaches the week after it.
+		now := lastActive.AddDate(0, 0, 14)
+		if got := currentStreakWeeks(w, now); got != 0 {
+			t.Errorf("currentStreakWeeks = %d, want 0 (a whole week has passed with no ride)", got)
+		}
+	})
+	t.Run("two months later it's definitely over", func(t *testing.T) {
+		now := lastActive.AddDate(0, 0, 56)
+		if got := currentStreakWeeks(w, now); got != 0 {
+			t.Errorf("currentStreakWeeks = %d, want 0 (long gone stale)", got)
+		}
 	})
 }
 

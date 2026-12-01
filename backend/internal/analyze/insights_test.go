@@ -49,21 +49,26 @@ func TestEveryInsightGivesAnActionWithAReason(t *testing.T) {
 	}
 
 	for name, series := range cases {
-		insights := Insights(series)
-		if len(insights) == 0 {
-			t.Errorf("%s: no insight at all", name)
-			continue
+		checkEveryInsightIsActionable(t, name, Insights(series))
+	}
+}
+
+// checkEveryInsightIsActionable checks there is advice for the case and each piece has an action, reason and severity.
+func checkEveryInsightIsActionable(t *testing.T, name string, insights []Insight) {
+	t.Helper()
+	if len(insights) == 0 {
+		t.Errorf("%s: no insight at all", name)
+		return
+	}
+	for _, ins := range insights {
+		if ins.Action == "" {
+			t.Errorf("%s: insight without an instruction: %+v", name, ins)
 		}
-		for _, ins := range insights {
-			if ins.Action == "" {
-				t.Errorf("%s: insight without an instruction: %+v", name, ins)
-			}
-			if ins.Reason == "" {
-				t.Errorf("%s: instruction without a reason: %+v", name, ins)
-			}
-			if ins.Severity == "" {
-				t.Errorf("%s: insight without severity: %+v", name, ins)
-			}
+		if ins.Reason == "" {
+			t.Errorf("%s: instruction without a reason: %+v", name, ins)
+		}
+		if ins.Severity == "" {
+			t.Errorf("%s: insight without severity: %+v", name, ins)
 		}
 	}
 }

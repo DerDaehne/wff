@@ -169,20 +169,7 @@ func TestCourseWithoutGPS(t *testing.T) {
 
 // A bike without power meter or heart-rate strap still gets real statements, not just the FTP hint.
 func TestRideStoryWithoutPowerOrHeartRate(t *testing.T) {
-	course := &CourseStats{
-		DistanceMeters:      42000,
-		ElevationGainMeters: 620, ClimbDistanceShare: 0.35,
-		SteepestGradePct: 7.4, HasTerrain: true,
-		HeadwindShare: 0.55, TailwindShare: 0.3, CrosswindShare: 0.15,
-		HeadwindOnClimbShare: 0.6, MeanWindSpeedMps: 4.2, WindFromDeg: 270, HasWind: true,
-	}
-	story := RideStory(RideFacts{
-		DistanceMeters:      f64(42000),
-		ElevationGainMeters: f64(620), // 42 km / 620 m => ~14.8 hm per km
-		ElapsedSeconds:      6200,
-		MovingSeconds:       6000,
-		Course:              course,
-	})
+	story := RideStory(hillyWindyRideWithoutSensors())
 
 	k := kinds(story)
 	if k["pace"] == "" {
@@ -198,6 +185,35 @@ func TestRideStoryWithoutPowerOrHeartRate(t *testing.T) {
 		t.Errorf("headline %q ignores the profile", story.Title)
 	}
 
+	checkWindAndTerrainContext(t, story)
+
+	// Several real readings, not one apology: at least four statements.
+	if len(story.Statements) < 4 {
+		t.Errorf("only %d statements for a ride without power/HR: %+v", len(story.Statements), story.Statements)
+	}
+}
+
+// hillyWindyRideWithoutSensors is 42 km with 620 m of climbing into a west wind, recorded without power or pulse.
+func hillyWindyRideWithoutSensors() RideFacts {
+	course := &CourseStats{
+		DistanceMeters:      42000,
+		ElevationGainMeters: 620, ClimbDistanceShare: 0.35,
+		SteepestGradePct: 7.4, HasTerrain: true,
+		HeadwindShare: 0.55, TailwindShare: 0.3, CrosswindShare: 0.15,
+		HeadwindOnClimbShare: 0.6, MeanWindSpeedMps: 4.2, WindFromDeg: 270, HasWind: true,
+	}
+	return RideFacts{
+		DistanceMeters:      f64(42000),
+		ElevationGainMeters: f64(620), // 42 km / 620 m => ~14.8 hm per km
+		ElapsedSeconds:      6200,
+		MovingSeconds:       6000,
+		Course:              course,
+	}
+}
+
+// checkWindAndTerrainContext checks the story explains the wind, then the terrain, each with its numbers.
+func checkWindAndTerrainContext(t *testing.T, story Story) {
+	t.Helper()
 	var context []string
 	for _, s := range story.Statements {
 		if s.Kind == "context" {
@@ -215,11 +231,6 @@ func TestRideStoryWithoutPowerOrHeartRate(t *testing.T) {
 	}
 	if !strings.Contains(context[1], "35 %") || !strings.Contains(context[1], "7,4 %") {
 		t.Errorf("terrain statement lost its numbers: %q", context[1])
-	}
-
-	// Several real readings, not one apology: at least four statements.
-	if len(story.Statements) < 4 {
-		t.Errorf("only %d statements for a ride without power/HR: %+v", len(story.Statements), story.Statements)
 	}
 }
 
