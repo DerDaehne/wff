@@ -135,3 +135,16 @@ func (s *testServer) userID(t *testing.T, username string) int64 {
 	}
 	return id
 }
+
+// step is one named part of a test over shared fixture state; steps run in the order listed.
+type step[F any] struct {
+	name string
+	run  func(*testing.T, F)
+}
+
+func runSteps[F any](t *testing.T, fixture F, steps []step[F]) {
+	t.Helper()
+	for _, s := range steps {
+		t.Run(s.name, func(t *testing.T) { s.run(t, fixture) })
+	}
+}

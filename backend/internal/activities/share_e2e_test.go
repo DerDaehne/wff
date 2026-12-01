@@ -1,28 +1,13 @@
 package activities_test
 
-// End-to-end test against a real Postgres instance and a real HTTP server.
-// Skipped if DATABASE_URL is unset — see backend/README.md for the
-// scratch-cluster invocation.
-
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/http/cookiejar"
-	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/DerDaehne/wff/internal/activities"
-	"github.com/DerDaehne/wff/internal/auth"
-	"github.com/DerDaehne/wff/internal/db"
 	"github.com/DerDaehne/wff/internal/fitparse/fitfixture"
-	"github.com/DerDaehne/wff/internal/openmeteo"
-	"github.com/descope/virtualwebauthn"
 )
 
 type shareStatusDTO struct {
@@ -31,214 +16,150 @@ type shareStatusDTO struct {
 	CreatedAt *time.Time `json:"created_at"`
 }
 
-func TestRideShareLifecycle(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
-	}
+// sharedRide is a ride of two riders plus the token of its share link once one was created.
+type sharedRide struct {
+	rideOfTwoRiders
+	firstToken string
+}
 
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
+func TestARideShareLinkShowsStatsOnlyUntilRevoked(t *testing.T) {
+	fit := fitfixture.ValidActivity(626262, time.Date(2026, 7, 23, 8, 0, 0, 0, time.UTC), 10)
+	ride := &sharedRide{rideOfTwoRiders: uploadRideOfTwoRiders(t, "share", fit)}
+	runSteps(t, ride, []step[*sharedRide]{
+		{"no share exists yet", noShareExistsYet},
+		{"creating a share returns an active token", creatingAShareReturnsAToken},
+		{"the list marks the ride as shared", listMarksTheRideShared},
+		{"creating a share again returns the same token", creatingAShareAgainIsIdempotent},
+		{"the public link shows exactly the stats fields and no position", publicLinkShowsStatsOnly},
+		{"the public link works without any session", publicLinkWorksWithoutSession},
+		{"another rider can neither see nor revoke the share", anotherRiderCannotManageTheShare},
+		{"revoking turns the public link into a 404, not stale data", revokingEndsThePublicLink},
+		{"a nonexistent token is not found", nonexistentTokenIsNotFound},
+	})
+}
+
+func noShareExistsYet(t *testing.T, ride *sharedRide) {
+	var s shareStatusDTO
+	json.Unmarshal([]byte(getBody(t, ride.owner, ride.url("/share"), http.StatusOK)), &s)
+	if s.Active {
+		t.Fatal("share reported active before one was ever created")
+	}
+}
+
+func creatingAShareReturnsAToken(t *testing.T, ride *sharedRide) {
+	var s shareStatusDTO
+	json.Unmarshal([]byte(postAndGetBody(t, ride.owner, ride.url("/share"), http.StatusOK)), &s)
+	if !s.Active || s.Token == nil || *s.Token == "" {
+		t.Fatalf("share status after create = %+v, want active with a token", s)
+	}
+	ride.firstToken = *s.Token
+}
+
+func listMarksTheRideShared(t *testing.T, ride *sharedRide) {
+	if !isSharedInList(t, ride.owner, ride.srv.url, ride.activityID) {
+		t.Fatal("GET /api/activities: is_shared = false, want true after creating a share")
+	}
+}
+
+func creatingAShareAgainIsIdempotent(t *testing.T, ride *sharedRide) {
+	var s shareStatusDTO
+	json.Unmarshal([]byte(postAndGetBody(t, ride.owner, ride.url("/share"), http.StatusOK)), &s)
+	if s.Token == nil || *s.Token != ride.firstToken {
+		t.Fatalf("second create returned a different token: %+v (want %q)", s, ride.firstToken)
+	}
+}
+
+func publicLinkShowsStatsOnly(t *testing.T, ride *sharedRide) {
+	publicBody := getBody(t, &http.Client{}, ride.srv.url+"/api/share/"+ride.firstToken, http.StatusOK)
+	var raw map[string]any
+	if err := json.Unmarshal([]byte(publicBody), &raw); err != nil {
+		t.Fatalf("decode public share: %v (body: %s)", err, publicBody)
+	}
+	wantKeys := []string{"started_at", "sport", "moving_seconds", "distance_meters", "elevation_gain_meters", "training_stress_score"}
+	if len(raw) != len(wantKeys) {
+		t.Fatalf("public share has %d fields %v, want exactly %v", len(raw), keysOf(raw), wantKeys)
+	}
+	for _, k := range wantKeys {
+		if _, ok := raw[k]; !ok {
+			t.Errorf("public share missing field %q: %s", k, publicBody)
+		}
+	}
+	if _, ok := raw["lat"]; ok {
+		t.Error("public share exposes lat — GPS must never appear in the public DTO")
+	}
+}
+
+func publicLinkWorksWithoutSession(t *testing.T, ride *sharedRide) {
+	resp, err := (&http.Client{}).Get(ride.srv.url + "/api/share/" + ride.firstToken)
 	if err != nil {
-		t.Fatalf("db.Open: %v", err)
+		t.Fatalf("GET public share: %v", err)
 	}
-	defer pool.Close()
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("anonymous GET public share: status = %d, want 200", resp.StatusCode)
+	}
+}
 
-	listener, err := net.Listen("tcp", "localhost:0")
+func anotherRiderCannotManageTheShare(t *testing.T, ride *sharedRide) {
+	resp, err := ride.other.Get(ride.url("/share"))
 	if err != nil {
-		t.Fatalf("listen: %v", err)
+		t.Fatalf("GET share as other rider: %v", err)
 	}
-	server := httptest.NewUnstartedServer(nil)
-	server.Listener.Close()
-	server.Listener = listener
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("other rider GET share: status = %d, want 404", resp.StatusCode)
+	}
 
-	os.Setenv("WEBAUTHN_RPID", "localhost")
-	os.Setenv("WEBAUTHN_ORIGIN", "http://"+listener.Addr().String())
-	os.Setenv("COOKIE_SECURE", "false")
-
-	wa, err := auth.NewWebAuthn()
+	req, _ := http.NewRequest(http.MethodDelete, ride.url("/share"), nil)
+	delResp, err := ride.other.Do(req)
 	if err != nil {
-		t.Fatalf("NewWebAuthn: %v", err)
+		t.Fatalf("DELETE share as other rider: %v", err)
+	}
+	defer delResp.Body.Close()
+	if delResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("other rider DELETE share: status = %d, want 404", delResp.StatusCode)
+	}
+}
+
+func revokingEndsThePublicLink(t *testing.T, ride *sharedRide) {
+	req, _ := http.NewRequest(http.MethodDelete, ride.url("/share"), nil)
+	resp, err := ride.owner.Do(req)
+	if err != nil {
+		t.Fatalf("DELETE share: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("DELETE share: status = %d, want 200", resp.StatusCode)
 	}
 
-	weatherServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"hourly":{"time":[],"temperature_2m":[],"wind_speed_10m":[],"wind_direction_10m":[],"precipitation":[]}}`))
-	}))
-	defer weatherServer.Close()
-
-	mux := http.NewServeMux()
-	auth.NewHandlers(pool, wa).Register(mux)
-	activities.NewHandlers(pool, t.TempDir(), openmeteo.New(weatherServer.URL)).Register(mux)
-	server.Config.Handler = mux
-	server.Start()
-	defer server.Close()
-
-	rp := virtualwebauthn.RelyingParty{Name: "WFF", ID: "localhost", Origin: server.URL}
-	stamp := time.Now().UnixNano()
-
-	register := func(username string) *http.Client {
-		token, err := auth.CreateInvite(ctx, pool, username, username)
-		if err != nil {
-			t.Fatalf("CreateInvite: %v", err)
-		}
-		jar, _ := cookiejar.New(nil)
-		client := &http.Client{Jar: jar}
-		attestationBody := getBody(t, client, server.URL+"/auth/invite/"+token, http.StatusOK)
-		attestationOptions, err := virtualwebauthn.ParseAttestationOptions(attestationBody)
-		if err != nil {
-			t.Fatalf("ParseAttestationOptions: %v", err)
-		}
-		authenticator := virtualwebauthn.NewAuthenticator()
-		credential := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
-		attestationResponse := virtualwebauthn.CreateAttestationResponse(rp, authenticator, credential, *attestationOptions)
-		postMultipart(t, client, server.URL+"/auth/invite/"+token, "application/json", []byte(attestationResponse), http.StatusCreated)
-		return client
+	var s shareStatusDTO
+	json.Unmarshal([]byte(getBody(t, ride.owner, ride.url("/share"), http.StatusOK)), &s)
+	if s.Active {
+		t.Fatal("share still reports active after revoke")
+	}
+	if isSharedInList(t, ride.owner, ride.srv.url, ride.activityID) {
+		t.Fatal("GET /api/activities: is_shared = true, want false after revoking")
 	}
 
-	owner := register(fmt.Sprintf("share-owner-%d", stamp))
-	other := register(fmt.Sprintf("share-other-%d", stamp))
-
-	created := time.Date(2026, 7, 23, 8, 0, 0, 0, time.UTC)
-	validFIT := fitfixture.ValidActivity(626262, created, 10)
-	body, status := doUploadMultipart(t, owner, server.URL, validFIT)
-	if status != http.StatusCreated {
-		t.Fatalf("upload: status = %d, body: %s", status, body)
+	publicResp, err := (&http.Client{}).Get(ride.srv.url + "/api/share/" + ride.firstToken)
+	if err != nil {
+		t.Fatalf("GET revoked public share: %v", err)
 	}
-	var uploaded struct {
-		ActivityID int64 `json:"activity_id"`
+	defer publicResp.Body.Close()
+	if publicResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("revoked share: status = %d, want 404", publicResp.StatusCode)
 	}
-	if err := json.Unmarshal(body, &uploaded); err != nil {
-		t.Fatalf("decode upload response: %v", err)
+}
+
+func nonexistentTokenIsNotFound(t *testing.T, ride *sharedRide) {
+	resp, err := (&http.Client{}).Get(ride.srv.url + "/api/share/this-token-does-not-exist")
+	if err != nil {
+		t.Fatalf("GET nonexistent share: %v", err)
 	}
-	shareURL := fmt.Sprintf("%s/api/activities/%d/share", server.URL, uploaded.ActivityID)
-
-	t.Run("no share exists yet", func(t *testing.T) {
-		var s shareStatusDTO
-		json.Unmarshal([]byte(getBody(t, owner, shareURL, http.StatusOK)), &s)
-		if s.Active {
-			t.Fatal("share reported active before one was ever created")
-		}
-	})
-
-	var firstToken string
-	t.Run("creating a share returns an active token", func(t *testing.T) {
-		var s shareStatusDTO
-		json.Unmarshal([]byte(postAndGetBody(t, owner, shareURL, http.StatusOK)), &s)
-		if !s.Active || s.Token == nil || *s.Token == "" {
-			t.Fatalf("share status after create = %+v, want active with a token", s)
-		}
-		firstToken = *s.Token
-	})
-
-	t.Run("list marks the activity as shared (#649)", func(t *testing.T) {
-		if !isSharedInList(t, owner, server.URL, uploaded.ActivityID) {
-			t.Fatal("GET /api/activities: is_shared = false, want true after creating a share")
-		}
-	})
-
-	t.Run("creating a share again is idempotent", func(t *testing.T) {
-		var s shareStatusDTO
-		json.Unmarshal([]byte(postAndGetBody(t, owner, shareURL, http.StatusOK)), &s)
-		if s.Token == nil || *s.Token != firstToken {
-			t.Fatalf("second create returned a different token: %+v (want %q)", s, firstToken)
-		}
-	})
-
-	t.Run("public endpoint returns stats only, no other rider's fields leak in", func(t *testing.T) {
-		publicBody := getBody(t, &http.Client{}, server.URL+"/api/share/"+firstToken, http.StatusOK)
-		var raw map[string]any
-		if err := json.Unmarshal([]byte(publicBody), &raw); err != nil {
-			t.Fatalf("decode public share: %v (body: %s)", err, publicBody)
-		}
-		wantKeys := []string{"started_at", "sport", "moving_seconds", "distance_meters", "elevation_gain_meters", "training_stress_score"}
-		if len(raw) != len(wantKeys) {
-			t.Fatalf("public share has %d fields %v, want exactly %v", len(raw), keysOf(raw), wantKeys)
-		}
-		for _, k := range wantKeys {
-			if _, ok := raw[k]; !ok {
-				t.Errorf("public share missing field %q: %s", k, publicBody)
-			}
-		}
-		if _, ok := raw["lat"]; ok {
-			t.Error("public share exposes lat — GPS must never appear in the public DTO")
-		}
-	})
-
-	t.Run("public endpoint works without any auth", func(t *testing.T) {
-		anon := &http.Client{}
-		resp, err := anon.Get(server.URL + "/api/share/" + firstToken)
-		if err != nil {
-			t.Fatalf("GET public share: %v", err)
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("anonymous GET public share: status = %d, want 200", resp.StatusCode)
-		}
-	})
-
-	t.Run("another rider cannot see or manage this rider's share", func(t *testing.T) {
-		resp, err := other.Get(shareURL)
-		if err != nil {
-			t.Fatalf("GET share as other rider: %v", err)
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusNotFound {
-			t.Fatalf("other rider GET share: status = %d, want 404", resp.StatusCode)
-		}
-
-		req, _ := http.NewRequest(http.MethodDelete, shareURL, nil)
-		delResp, err := other.Do(req)
-		if err != nil {
-			t.Fatalf("DELETE share as other rider: %v", err)
-		}
-		defer delResp.Body.Close()
-		if delResp.StatusCode != http.StatusNotFound {
-			t.Fatalf("other rider DELETE share: status = %d, want 404", delResp.StatusCode)
-		}
-	})
-
-	t.Run("revoking turns the public link into a 404, not stale data", func(t *testing.T) {
-		req, _ := http.NewRequest(http.MethodDelete, shareURL, nil)
-		resp, err := owner.Do(req)
-		if err != nil {
-			t.Fatalf("DELETE share: %v", err)
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("DELETE share: status = %d, want 200", resp.StatusCode)
-		}
-
-		var s shareStatusDTO
-		json.Unmarshal([]byte(getBody(t, owner, shareURL, http.StatusOK)), &s)
-		if s.Active {
-			t.Fatal("share still reports active after revoke")
-		}
-		if isSharedInList(t, owner, server.URL, uploaded.ActivityID) {
-			t.Fatal("GET /api/activities: is_shared = true, want false after revoking")
-		}
-
-		anon := &http.Client{}
-		publicResp, err := anon.Get(server.URL + "/api/share/" + firstToken)
-		if err != nil {
-			t.Fatalf("GET revoked public share: %v", err)
-		}
-		defer publicResp.Body.Close()
-		if publicResp.StatusCode != http.StatusNotFound {
-			t.Fatalf("revoked share: status = %d, want 404", publicResp.StatusCode)
-		}
-	})
-
-	t.Run("a nonexistent token 404s", func(t *testing.T) {
-		anon := &http.Client{}
-		resp, err := anon.Get(server.URL + "/api/share/this-token-does-not-exist")
-		if err != nil {
-			t.Fatalf("GET nonexistent share: %v", err)
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusNotFound {
-			t.Fatalf("nonexistent token: status = %d, want 404", resp.StatusCode)
-		}
-	})
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("nonexistent token: status = %d, want 404", resp.StatusCode)
+	}
 }
 
 func postAndGetBody(t *testing.T, client *http.Client, url string, wantStatus int) string {
