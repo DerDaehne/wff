@@ -1,3 +1,4 @@
+// Package auth handles passkey (WebAuthn) registration and login, sessions, invites and device tokens.
 package auth
 
 import (
@@ -34,7 +35,6 @@ func NewHandlers(pool *pgxpool.Pool, wa *webauthn.WebAuthn) *Handlers {
 	}
 }
 
-// Register wires the auth endpoints and a protected /api/me probe onto mux.
 func (h *Handlers) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /auth/invite/{token}", h.beginRegistration)
 	mux.HandleFunc("POST /auth/invite/{token}", h.finishRegistration)
@@ -42,17 +42,12 @@ func (h *Handlers) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /auth/login/finish", h.finishLogin)
 	mux.HandleFunc("POST /auth/logout", h.handleLogout)
 	mux.Handle("GET /api/me", RequireAuth(h.pool)(http.HandlerFunc(h.whoAmI)))
-	// Session only, on purpose: a device token must not be able to mint or
-	// revoke device tokens (#617).
+	// Session only: a device token uploads rides but never manages tokens, invites or passkeys.
 	mux.Handle("GET /api/device-tokens", RequireAuth(h.pool)(http.HandlerFunc(h.listDeviceTokens)))
 	mux.Handle("POST /api/device-tokens", RequireAuth(h.pool)(http.HandlerFunc(h.createDeviceToken)))
 	mux.Handle("DELETE /api/device-tokens/{id}", RequireAuth(h.pool)(http.HandlerFunc(h.revokeDeviceToken)))
-	// Any registered person can invite another — there is no admin role
-	// (#702). Session only, same reasoning as device tokens above: a device
-	// token is scoped to uploads and must not be able to mint account access.
+	// Any signed-in rider may invite another; there is no admin role.
 	mux.Handle("POST /api/invites", RequireAuth(h.pool)(http.HandlerFunc(h.createInvite)))
-	// Passkey management (add/list/delete) — session only, same reasoning as
-	// device tokens and invites above.
 	mux.Handle("GET /api/passkeys", RequireAuth(h.pool)(http.HandlerFunc(h.listPasskeys)))
 	mux.Handle("POST /api/passkeys/begin", RequireAuth(h.pool)(http.HandlerFunc(h.beginAddPasskey)))
 	mux.Handle("POST /api/passkeys/finish", RequireAuth(h.pool)(http.HandlerFunc(h.finishAddPasskey)))
@@ -130,8 +125,7 @@ func (h *Handlers) createInvitedUser(ctx context.Context, ceremony registrationC
 	}
 	defer tx.Rollback(ctx)
 
-	// Race guard: two concurrent redemptions of the same invite must not both
-	// succeed. The UPDATE only affects a row that is still unused.
+	// Of two concurrent redemptions only one still finds the invite unused here.
 	tag, err := tx.Exec(ctx,
 		`UPDATE invites SET used_at = now() WHERE id = $1 AND used_at IS NULL`, ceremony.inviteID)
 	if err != nil || tag.RowsAffected() != 1 {
@@ -234,10 +228,7 @@ func (h *Handlers) finishLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// BackupState (unlike BackupEligible) is allowed to change over a
-	// credential's lifetime — e.g. a user enables sync on their password
-	// manager after registering — so it's written back on every login,
-	// same as sign_count.
+	// BackupState, unlike BackupEligible, may change (sync enabled later), so it is stored on every login.
 	if _, err := h.pool.Exec(r.Context(),
 		`UPDATE webauthn_credentials SET sign_count = $2, backup_state = $3, last_used_at = now() WHERE credential_id = $1`,
 		cred.ID, cred.Authenticator.SignCount, cred.Flags.BackupState,
@@ -264,11 +255,6 @@ func (h *Handlers) whoAmI(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"user_id": userID})
 }
 
-// createInvite lets any signed-in person invite another — there is no admin
-// role (#702), this used to be CLI-only (`wff invite create`). Checked
-// against `users` up front rather than left to fail at redemption time: the
-// invitee would otherwise hit a raw SQL error deep in finishRegistration
-// with no way to know why.
 func (h *Handlers) createInvite(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Username    string `json:"username"`
@@ -285,6 +271,7 @@ func (h *Handlers) createInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Checked now: at redemption the invitee would only see a raw SQL error.
 	var taken bool
 	if err := h.pool.QueryRow(r.Context(),
 		`SELECT EXISTS (SELECT 1 FROM users WHERE username = $1)`, username,
@@ -373,9 +360,7 @@ func setCeremonyCookie(w http.ResponseWriter, id string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:  ceremonyCookieName,
 		Value: id,
-		// Covers /auth (invite/login ceremonies) and /api (an existing user
-		// adding a passkey) — a single short-lived (5 min), single-use
-		// (ceremonyStore.take()) cookie shared by all three flows.
+		// One single-use cookie for /auth (invite, login) and /api (add passkey).
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   cookieSecure(),

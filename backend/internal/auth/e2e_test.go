@@ -1,13 +1,5 @@
 package auth_test
 
-// Full end-to-end verification of the passkey registration/login flow against
-// a real Postgres instance and real WebAuthn signature verification (via a
-// virtual authenticator that signs real challenges — not mocked out). Needs
-// DATABASE_URL pointing at a migrated (000001..000004) scratch database;
-// skipped otherwise since this is an integration test, not a unit test.
-//
-//	DATABASE_URL=postgres://wff@/wff?host=/tmp/wffpgXXXX go test ./internal/auth/... -run TestPasskeyFlow -v
-
 import (
 	"encoding/json"
 	"fmt"
@@ -23,19 +15,13 @@ func TestRiderLogsBackInWithPasskeyAndSessionsStayIsolated(t *testing.T) {
 		t.Fatalf("two distinct registrations produced the same user_id %d", riderA.id)
 	}
 
-	// Logout, then log back in via the passkey login ceremony (not just the
-	// session created during registration) for user A.
 	mustPost(t, riderA.client, s.url+"/auth/logout", "", http.StatusNoContent)
 	mustGetStatus(t, riderA.client, s.url+"/api/me", http.StatusUnauthorized)
 	signIn(t, s, riderA.client, riderA.username, riderA.authenticator, riderA.credential)
 	assertSignedInAs(t, s, riderA)
-
-	// Isolation: user A's re-established session must still only see user A,
-	// user B's untouched session must still only see user B — no bleed-through.
 	assertSignedInAs(t, s, riderB)
 }
 
-// Any registered person can invite another — there is no admin role (#702).
 func TestSignedInRidersInviteNewUsernames(t *testing.T) {
 	s := startAuthServer(t)
 	inviter := s.register(t, uniqueName("inviter"), "Inviter")

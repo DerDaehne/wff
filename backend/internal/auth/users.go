@@ -16,10 +16,6 @@ type User struct {
 	CredentialCount int
 }
 
-// ListUsers returns every user, oldest first, with how many passkey
-// credentials each has registered — 0 means an invite was created but never
-// redeemed into a real registration (shouldn't normally happen: the users
-// row is only created in FinishRegistration, alongside the credential).
 func ListUsers(ctx context.Context, pool *pgxpool.Pool) ([]User, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT u.id, u.username, u.display_name, u.created_at, count(c.id)
@@ -43,10 +39,7 @@ func ListUsers(ctx context.Context, pool *pgxpool.Pool) ([]User, error) {
 	return users, rows.Err()
 }
 
-// DeleteUser removes a user by username. Cascades via FK constraints to
-// webauthn_credentials, sessions, and activities (which cascades further to
-// samples/enrichment) — see arch-wff-datenmodell. Returns pgx.ErrNoRows if
-// no such user exists.
+// DeleteUser deletes the user and, by cascade, all their data; an unknown username gives pgx.ErrNoRows.
 func DeleteUser(ctx context.Context, pool *pgxpool.Pool, username string) error {
 	tag, err := pool.Exec(ctx, `DELETE FROM users WHERE username = $1`, username)
 	if err != nil {

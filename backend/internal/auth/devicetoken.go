@@ -12,30 +12,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// A device token is the second way into this app, next to the browser session
-// (#617). It exists because an iPhone cannot share a file into a web app —
-// Safari has never implemented the Web Share Target API (WebKit bug 194593) —
-// so the iOS route is a Shortcut that posts the .fit itself, and a Shortcut
-// cannot perform a WebAuthn ceremony.
-//
-// The whole design follows from where the token lives: in cleartext inside a
-// Shortcut, on a phone, synced through iCloud. So:
-//
-//   - it can upload rides and nothing else (RequireUploadAuth is the only
-//     middleware that accepts it — in particular it cannot mint further tokens,
-//     because token management sits behind RequireAuth, session only),
-//   - only its SHA-256 hash is stored, so a database dump does not hand out
-//     upload rights,
-//   - it is revocable per device, which is why each one carries a name,
-//   - it does not expire on its own; last_used_at is shown instead so a token
-//     no longer in use is visible and can be removed deliberately.
+// Device tokens let iOS Shortcuts upload rides (Safari lacks Web Share Target); the prefix flags leaked ones.
 const deviceTokenPrefix = "wff_"
 
-// insertDeviceToken returns the cleartext token exactly once — only its hash is
-// stored, so it cannot be shown again later.
+// insertDeviceToken stores only the hash (a database dump grants no uploads) and returns the cleartext once.
 func insertDeviceToken(ctx context.Context, pool *pgxpool.Pool, userID int64, name string) (string, deviceTokenResponse, error) {
-	// The prefix makes the string recognisable as a WFF credential wherever it
-	// surfaces (Shortcut, clipboard, secret scanners), which pure base64 isn't.
 	token := deviceTokenPrefix + randomToken(32)
 	hash := sha256.Sum256([]byte(token))
 
@@ -51,8 +32,7 @@ func insertDeviceToken(ctx context.Context, pool *pgxpool.Pool, userID int64, na
 	return token, created, nil
 }
 
-// deviceTokenUserID resolves an Authorization: Bearer header. It returns false
-// for anything it doesn't recognise; the caller decides what that means.
+// deviceTokenUserID resolves a Bearer token; tokens never expire, so last_used_at shows which ones are stale.
 func deviceTokenUserID(r *http.Request, pool *pgxpool.Pool) (int64, bool) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || !strings.HasPrefix(token, deviceTokenPrefix) {
@@ -70,8 +50,7 @@ func deviceTokenUserID(r *http.Request, pool *pgxpool.Pool) (int64, bool) {
 	return userID, true
 }
 
-// RequireUploadAuth accepts either a browser session or a device token. It is
-// deliberately the only place device tokens are honoured — see the note above.
+// RequireUploadAuth also accepts device tokens, as a Shortcut cannot log in with a passkey; nothing else does.
 func RequireUploadAuth(pool *pgxpool.Pool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -93,9 +72,7 @@ type deviceTokenResponse struct {
 	Name       string     `json:"name"`
 	CreatedAt  time.Time  `json:"created_at"`
 	LastUsedAt *time.Time `json:"last_used_at"`
-	// Set only in the response to creation — the one moment it exists in the
-	// clear.
-	Token string `json:"token,omitempty"`
+	Token      string     `json:"token,omitempty"` // only in the creation response, the one time it exists in cleartext
 }
 
 func (h *Handlers) listDeviceTokens(w http.ResponseWriter, r *http.Request) {

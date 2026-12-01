@@ -115,21 +115,7 @@ func (s *authServer) redeem(t *testing.T, token, username string) *registeredUse
 	}
 }
 
-// newPasskey returns a new authenticator and credential for the user in options.
-//
-// Real passkeys are discoverable/resident credentials: the authenticator
-// echoes back the registration-time user handle as userHandle on every
-// later assertion, and the RP must verify it still matches. Without this,
-// the virtual authenticator never sends a userHandle at all, so a server
-// bug that recomputes a different WebAuthnID at login (rather than
-// reusing the one from registration) would go completely unnoticed here.
-//
-// BackupEligible: true matches the vast majority of real passkeys today
-// (iCloud Keychain, Google Password Manager, most password managers all
-// create sync/backup-eligible credentials by default). go-webauthn
-// requires this flag to stay identical between registration and every
-// login; the library's zero-value default (false) would mask a server
-// bug that fails to persist and reload it correctly.
+// newPasskey is discoverable and backup-eligible like real passkeys, so storing either wrongly fails login.
 func newPasskey(options *virtualwebauthn.AttestationOptions) (virtualwebauthn.Authenticator, virtualwebauthn.Credential) {
 	authenticator := virtualwebauthn.NewAuthenticatorWithOptions(virtualwebauthn.AuthenticatorOptions{
 		UserHandle:     []byte(options.UserID),

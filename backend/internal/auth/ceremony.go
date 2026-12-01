@@ -11,8 +11,7 @@ import (
 
 const ceremonyTTL = 5 * time.Minute
 
-// registrationCeremony snapshots everything FinishRegistration needs to
-// reconstruct the exact same webauthnUser passed to BeginRegistration.
+// registrationCeremony lets FinishRegistration rebuild exactly the user passed to BeginRegistration.
 type registrationCeremony struct {
 	session     webauthn.SessionData
 	inviteID    int64
@@ -21,8 +20,7 @@ type registrationCeremony struct {
 	displayName string
 }
 
-// loginCeremony snapshots the user + credentials looked up at BeginLogin,
-// so FinishLogin can reconstruct the same webauthnUser without a second query.
+// loginCeremony keeps the user and credentials from BeginLogin, so FinishLogin needs no second query.
 type loginCeremony struct {
 	session     webauthn.SessionData
 	userID      int64
@@ -32,12 +30,7 @@ type loginCeremony struct {
 	credentials []webauthn.Credential
 }
 
-// addPasskeyCeremony is registrationCeremony's counterpart for an already
-// signed-in user adding a second (or third...) passkey — no invite involved,
-// the user row already exists. name is chosen up front (before the
-// authenticator ceremony even starts) so FinishRegistration's request body
-// can stay exactly the raw attestation response, same shape as every other
-// WebAuthn finish call in this file.
+// addPasskeyCeremony carries the name chosen at begin, so the finish body stays the raw attestation response.
 type addPasskeyCeremony struct {
 	session     webauthn.SessionData
 	userID      int64
@@ -82,9 +75,7 @@ func (s *ceremonyStore[T]) take(id string) (T, bool) {
 	return e.value, true
 }
 
-// reapLocked drops expired entries. Called opportunistically on put() since
-// ceremonies are short-lived and volume is tiny (few users) — no need for a
-// background goroutine.
+// reapLocked drops expired entries while s.mu is held; put runs it, as ceremonies are few and short-lived.
 func (s *ceremonyStore[T]) reapLocked() {
 	now := time.Now()
 	for id, e := range s.entries {

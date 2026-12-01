@@ -17,9 +17,7 @@ func NewWebAuthn() (*webauthn.WebAuthn, error) {
 	})
 }
 
-// webauthnUser adapts a WFF user (existing or pending-registration) to the
-// webauthn.User interface. WebAuthnID does not need to match a real users.id
-// during registration since the DB row is only created in FinishRegistration.
+// webauthnUser adapts a user to webauthn.User; its id is the WebAuthn user handle, not users.id.
 type webauthnUser struct {
 	id          []byte
 	username    string

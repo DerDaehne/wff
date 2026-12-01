@@ -15,9 +15,7 @@ var ErrInviteInvalid = errors.New("invite invalid, expired, or already used")
 
 const InviteTTL = 72 * time.Hour
 
-// CreateInvite generates a single-use invite token. Only the SHA-256 hash is
-// stored — the raw token (needed to redeem the invite) is returned once and
-// must be handed to the invitee out-of-band (it is not recoverable from the DB).
+// CreateInvite returns a single-use token for the invitee; only its hash is stored, so it is shown once.
 func CreateInvite(ctx context.Context, pool *pgxpool.Pool, username, displayName string) (token string, err error) {
 	raw := make([]byte, 24)
 	if _, err = rand.Read(raw); err != nil {

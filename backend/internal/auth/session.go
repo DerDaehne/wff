@@ -21,8 +21,7 @@ type contextKey int
 
 const userIDContextKey contextKey = 0
 
-// cookieSecure defaults to true (required for real deployments behind TLS).
-// Set COOKIE_SECURE=false only for plain-http local development.
+// cookieSecure is true unless COOKIE_SECURE=false, which only plain-HTTP local development may set.
 func cookieSecure() bool {
 	return os.Getenv("COOKIE_SECURE") != "false"
 }
@@ -74,9 +73,7 @@ func Logout(ctx context.Context, pool *pgxpool.Pool, r *http.Request, w http.Res
 	clearSessionCookie(w)
 }
 
-// sessionUserID resolves the session cookie against the sessions table and
-// slides the expiry forward. It reports failure rather than answering, so that
-// RequireUploadAuth can fall through to the device-token path (#617).
+// sessionUserID slides the session's expiry forward; it leaves answering to the caller, which may fall back.
 func sessionUserID(r *http.Request, pool *pgxpool.Pool) (int64, bool) {
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil {
@@ -105,13 +102,7 @@ func sessionUserID(r *http.Request, pool *pgxpool.Pool) (int64, bool) {
 	return userID, true
 }
 
-// RequireAuth resolves the session cookie against the sessions table and
-// attaches user_id to the request context. Every DB query downstream must
-// filter by this user_id — this is the sole enforcement point for
-// per-user data isolation (no Postgres RLS, see arch-wff-datenmodell).
-//
-// Session only: device tokens are not accepted here, which is what keeps them
-// upload-scoped (see devicetoken.go).
+// RequireAuth accepts sessions only; with no row-level security, every query behind it must filter by UserID.
 func RequireAuth(pool *pgxpool.Pool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

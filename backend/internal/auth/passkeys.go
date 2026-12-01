@@ -14,10 +14,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Passkey self-management: add a second (or third...) passkey to an
-// already-registered account, list them, delete one. Distinct from
-// beginRegistration/finishRegistration in handlers.go, which create a new
-// USER from an invite — these operate on the signed-in user's existing row.
 type passkeyResponse struct {
 	ID         int64      `json:"id"`
 	Name       string     `json:"name"`
@@ -71,9 +67,7 @@ func (h *Handlers) beginAddPasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Without this, an authenticator that's already registered could be
-	// re-registered as a second row for the same user — WithExclusions is
-	// what makes the platform picker grey it out / refuse it up front.
+	// Excluded credentials make an authenticator refuse to register twice for this user.
 	exclusions := webauthn.WithExclusions(credentialDescriptors(existing))
 	creation, session, err := h.wa.BeginRegistration(user, exclusions)
 	if err != nil {
@@ -93,7 +87,7 @@ func (h *Handlers) beginAddPasskey(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, creation)
 }
 
-// decodePasskeyName reads the trimmed 1..60 character name from the body; when invalid, it has answered the request.
+// decodePasskeyName reads the trimmed 1..60 character name; when it is invalid, the request is answered.
 func decodePasskeyName(w http.ResponseWriter, r *http.Request) (string, bool) {
 	var body struct {
 		Name string `json:"name"`
@@ -165,10 +159,7 @@ func (h *Handlers) deletePasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Atomic guard against deleting a rider's last passkey: there is no
-	// password or email fallback in this app (#569), so a lockout here is
-	// permanent. The count check runs inside the same DELETE statement so
-	// two concurrent deletes of "the last two" can't both slip through.
+	// The last passkey stays (no other way to log in); counting inside the DELETE also stops racing deletes.
 	tag, err := h.pool.Exec(r.Context(),
 		`DELETE FROM webauthn_credentials
 		 WHERE id = $1 AND user_id = $2
