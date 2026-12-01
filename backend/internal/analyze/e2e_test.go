@@ -1,10 +1,6 @@
 package analyze_test
 
-// End-to-end test tying together the whole Analyse epic (#550) through real
-// HTTP: set FTP, upload a ride, confirm NP/IF/TSS got computed automatically
-// (not just unit-tested), then confirm /api/training-load surfaces the
-// resulting series + at least one insight. Reuses the passkey-login pattern
-// from #551. Skipped if DATABASE_URL is unset.
+// Needs Postgres via DATABASE_URL and skips without it; drives the real HTTP handlers end to end.
 
 import (
 	"bytes"
@@ -61,8 +57,7 @@ func TestUploadComputesMetricsAndTrainingLoadReflectsThem(t *testing.T) {
 		t.Fatalf("NewWebAuthn: %v", err)
 	}
 
-	// Weather server that never has data yet - keeps the enrichment
-	// goroutine fast/deterministic; irrelevant to this test's assertions.
+	// A weather server without data keeps the enrichment goroutine fast and deterministic.
 	weatherServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"hourly":{"time":[],"temperature_2m":[],"wind_speed_10m":[],"wind_direction_10m":[],"precipitation":[]}}`))
 	}))
@@ -98,8 +93,7 @@ func TestUploadComputesMetricsAndTrainingLoadReflectsThem(t *testing.T) {
 	attestationResponse := virtualwebauthn.CreateAttestationResponse(rp, authenticator, credential, *attestationOptions)
 	postRaw(t, client, server.URL+"/auth/invite/"+token, attestationResponse, http.StatusCreated)
 
-	// Configure FTP before uploading — required for the power path to
-	// produce a value at all (see arch-wff-analyze).
+	// FTP must be set before the upload, or the power path computes no load at all.
 	patchJSON(t, client, server.URL+"/api/me/settings", `{"ftp_watts":250}`)
 
 	created := time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
@@ -115,9 +109,7 @@ func TestUploadComputesMetricsAndTrainingLoadReflectsThem(t *testing.T) {
 		t.Fatalf("decode upload response: %v (body: %s)", err, uploadBody)
 	}
 
-	// The upload handler computes NP/IF/TSS synchronously (pure CPU work,
-	// no external API) — must already be there by the time the response
-	// came back, no polling needed.
+	// The upload handler computes the load synchronously, so it is stored before the response: no polling.
 	var tss *float64
 	if err := pool.QueryRow(ctx,
 		`SELECT training_stress_score FROM activities WHERE id = $1`, uploaded.ActivityID,
@@ -133,8 +125,7 @@ func TestUploadComputesMetricsAndTrainingLoadReflectsThem(t *testing.T) {
 	if !ok || len(series) == 0 {
 		t.Fatalf("training-load series = %v, want at least one day", loadResp["series"])
 	}
-	// series[0] is the ride's own day (2026-07-20, fixed in the fixture);
-	// later days up to today are rest days with tss=0, not the ride itself.
+	// series[0] is the fixture ride's day; the days after it up to today are rest days with tss 0.
 	rideDay, ok := series[0].(map[string]any)
 	if !ok {
 		t.Fatalf("series entries have unexpected shape: %v", series[0])

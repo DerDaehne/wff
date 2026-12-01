@@ -15,8 +15,7 @@ func daySeries(n int, ctl func(i int) float64, tsb func(i int) float64) []DayLoa
 	return series
 }
 
-// Advice is matched across both halves: which half a phrase lands in is
-// wording, not behaviour.
+// Matches Action and Reason together: which half a phrase lands in is wording, not behaviour.
 func containsMessage(insights []Insight, substr string) bool {
 	for _, ins := range insights {
 		if strings.Contains(ins.Action+" "+ins.Reason, substr) {
@@ -26,9 +25,7 @@ func containsMessage(insights []Insight, substr string) bool {
 	return false
 }
 
-// The core of #603: a tip that only describes a state leaves a rider without
-// training knowledge exactly where they were. Every piece of advice must say
-// what to do AND why.
+// A tip that only describes a state leaves a rider without training knowledge where they were.
 func TestEveryInsightGivesAnActionWithAReason(t *testing.T) {
 	cases := map[string][]DayLoad{
 		"deep fatigue": daySeries(14, func(int) float64 { return 50 }, func(i int) float64 {
@@ -71,8 +68,7 @@ func TestEveryInsightGivesAnActionWithAReason(t *testing.T) {
 	}
 }
 
-// With too little history the app must decline to advise rather than guess.
-// This audience cannot sanity-check a confident wrong recommendation.
+// With little history the app declines to advise: this audience cannot sanity-check a confident wrong tip.
 func TestInsightsInsufficientHistoryGivesNoInstruction(t *testing.T) {
 	series := daySeries(3, func(int) float64 { return 10 }, func(int) float64 { return 0 })
 	insights := Insights(series)
@@ -117,8 +113,7 @@ func TestInsightsGoodForm(t *testing.T) {
 	}
 }
 
-// Being rested is an advantage before a hard day and a problem as a permanent
-// state — the difference is how long it has lasted.
+// Rested is an advantage before a hard day and a problem as a lasting state: how long it lasts decides.
 func TestInsightsFreshForTooLong(t *testing.T) {
 	short := daySeries(14, func(int) float64 { return 30 }, func(i int) float64 {
 		if i >= 12 {

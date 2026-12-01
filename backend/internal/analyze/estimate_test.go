@@ -5,9 +5,7 @@ import (
 	"time"
 )
 
-// ramp builds a sample series at the given interval: `values[i]` held for
-// `hold[i]` seconds each, in order. A nil value means the sensor recorded
-// nothing at that point.
+// series stamps values intervalSeconds apart from start; a nil value is a moment without a reading.
 func series(start time.Time, intervalSeconds int, values ...*float64) ([]*float64, []time.Time) {
 	times := make([]time.Time, len(values))
 	for i := range values {
@@ -45,16 +43,13 @@ func TestBestWindowAverageFindsTheHardStretch(t *testing.T) {
 }
 
 func TestBestWindowAverageNeedsTwentyMinutes(t *testing.T) {
-	// A 15-minute ride cannot produce a 20-minute average, however hard it was.
 	values, times := series(testStart, 1, repeat(300, 900)...)
 	if _, ok := bestWindowAverage(values, times, 20*time.Minute); ok {
 		t.Error("20-minute estimate produced from a 15-minute ride")
 	}
 }
 
-// A ride paused at a traffic light must not have the pause count towards the
-// window — otherwise five hard minutes plus a long stop become a "20-minute
-// effort".
+// Counting a stop as window time would turn five hard minutes and a long stop into a 20-minute effort.
 func TestBestWindowAverageIgnoresStops(t *testing.T) {
 	hard := repeat(320, 300) // 5 minutes at 1 Hz
 	values := append([]*float64{}, hard...)
@@ -62,7 +57,7 @@ func TestBestWindowAverageIgnoresStops(t *testing.T) {
 	for i := range values {
 		times[i] = testStart.Add(time.Duration(i) * time.Second)
 	}
-	// One sample 30 minutes later: the rider stood still in between.
+	// Five more minutes from 35:00 on: the rider stood still for 30 minutes in between.
 	tail := repeat(320, 300)
 	for i, v := range tail {
 		values = append(values, v)
@@ -74,9 +69,7 @@ func TestBestWindowAverageIgnoresStops(t *testing.T) {
 	}
 }
 
-// Devices record at whatever interval they like, and 20 minutes is rarely a
-// whole multiple of it. Found on real data: an 18-second interval produced no
-// window at all, because every candidate span landed just under 1200 s.
+// 20 minutes is rarely a whole multiple of a device's interval: at 18 s every candidate span fell just short.
 func TestBestWindowAverageWithUnevenSampleInterval(t *testing.T) {
 	for _, interval := range []int{7, 11, 18, 23} {
 		// 40 minutes of riding at a steady 250 W.
@@ -95,8 +88,7 @@ func TestBestWindowAverageWithUnevenSampleInterval(t *testing.T) {
 }
 
 func TestBestWindowAverageWeightsBySampleInterval(t *testing.T) {
-	// Same effort, recorded every 5 seconds instead of every second: the
-	// average must not change.
+	// The same effort recorded every 5 s instead of every second must average the same.
 	values, times := series(testStart, 5, repeat(240, 300)...) // 25 minutes
 	got, ok := bestWindowAverage(values, times, 20*time.Minute)
 	if !ok {
@@ -119,8 +111,7 @@ func TestBestWindowAverageHandlesSensorDropout(t *testing.T) {
 	if !ok {
 		t.Fatal("no window found despite a 25-minute stretch of real data")
 	}
-	// Only the second stretch is long enough; it must not be diluted by the
-	// gap or by the earlier easy riding.
+	// Only the second stretch is long enough, undiluted by the gap or the easier riding before it.
 	if got < 295 || got > 305 {
 		t.Errorf("best 20 min = %.1f W, want ~300 (second stretch only)", got)
 	}

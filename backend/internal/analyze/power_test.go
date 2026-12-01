@@ -19,8 +19,7 @@ func constantPower(watts float64, seconds int) []float64 {
 }
 
 func TestComputePowerMetricsConstantPowerReference(t *testing.T) {
-	// Reference case from ticket #563: 1h at a constant 200W, FTP 250W ->
-	// NP=200, IF=0.8, TSS=64 (hand-verified against the Coggan formulas).
+	// 1 h at a constant 200 W with FTP 250 W: NP 200, IF 0.8, TSS 64 by the Coggan formulas.
 	power := constantPower(200, 3600)
 	metrics := ComputePowerMetrics(power, 3600, 250)
 	if metrics == nil {
@@ -38,9 +37,7 @@ func TestComputePowerMetricsConstantPowerReference(t *testing.T) {
 }
 
 func TestNormalizedPowerExceedsAverageForIntervals(t *testing.T) {
-	// Alternating hard/easy intervals: NP must be strictly greater than the
-	// plain average, since NP weights variability (the whole point of the
-	// metric — a spiky ride is more stressful than its average suggests).
+	// NP weights variability: a spiky ride is more stressful than its average suggests.
 	power := make([]float64, 600) // 10 minutes
 	for i := range power {
 		if (i/60)%2 == 0 {
@@ -63,8 +60,7 @@ func TestNormalizedPowerExceedsAverageForIntervals(t *testing.T) {
 }
 
 func TestNormalizedPowerShortRideDegradesToAverage(t *testing.T) {
-	// Fewer than 30 samples: no full 30s window exists, NP must reduce to
-	// the plain average (documented simplification).
+	// Under 30 samples there is no full 30 s window, so NP falls back to the plain average.
 	power := []float64{100, 200, 300}
 	np := NormalizedPower(power)
 	if !almostEqual(np, 200, 1e-9) {

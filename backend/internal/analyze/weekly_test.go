@@ -6,8 +6,7 @@ import (
 	"time"
 )
 
-// weeks builds n weekly blocks; speedKmh and km may vary per index so a trend
-// can be shaped.
+// weeks is n consecutive weeks of three rides each; km and speedKmh per index shape a trend.
 func weeks(n int, km func(i int) float64, speedKmh func(i int) float64) []Week {
 	out := make([]Week, n)
 	start := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
@@ -33,7 +32,6 @@ func statementText(statements []Statement) string {
 	return b.String()
 }
 
-// The whole point of the view: seeing that you got faster.
 func TestProgressReportsGettingFaster(t *testing.T) {
 	// Four weeks at 26 km/h, then four at 28.
 	got := progressStatements(weeks(8, func(int) float64 { return 100 }, func(i int) float64 {
@@ -100,8 +98,7 @@ func TestProgressReportsVolume(t *testing.T) {
 	}
 }
 
-// Without two comparable blocks there is nothing to compare, and saying so
-// beats inventing a direction.
+// Without two comparable blocks, saying so beats inventing a direction.
 func TestProgressNeedsTwoBlocks(t *testing.T) {
 	got := progressStatements(weeks(5, func(int) float64 { return 100 }, func(int) float64 { return 26 }))
 	if len(got) != 1 || got[0].Kind != "hint_history" {
@@ -112,25 +109,19 @@ func TestProgressNeedsTwoBlocks(t *testing.T) {
 	}
 }
 
-// Weekly speed is distance over time for the whole week — otherwise a short
-// spin counts as much as a long tour.
 func TestBlockSpeedIsDistanceOverTime(t *testing.T) {
 	block := []Week{
 		{DistanceMeters: 10_000, MovingSeconds: 1800},   // 20 km/h
 		{DistanceMeters: 100_000, MovingSeconds: 12000}, // 30 km/h
 	}
 	got := blockSpeed(block)
-	// 110 km over 13800 s = 28.7 km/h. The naive mean of the two weeks' own
-	// averages would be 25 — the half-hour spin would count as much as the
-	// three-hour ride.
+	// 110 km in 13800 s is 28.7 km/h; the mean of the weekly averages, 25, would weigh the spin like the tour.
 	if got < 28.5 || got > 28.9 {
 		t.Errorf("blockSpeed = %.2f km/h, want ~28.7 (total distance over total time)", got)
 	}
 }
 
-// currentStreakWeeks (#655): consecutive weeks with a ride, counted back from
-// the most recent one present — a gap of more than 7 days between
-// neighbouring entries ends the streak.
+// A streak counts back from the latest week with a ride; more than 7 days between entries ends it.
 func TestCurrentStreakWeeks(t *testing.T) {
 	t.Run("no weeks at all", func(t *testing.T) {
 		if got := currentStreakWeeks(nil, time.Now()); got != 0 {
@@ -160,10 +151,7 @@ func TestCurrentStreakWeeks(t *testing.T) {
 		}
 	})
 
-	// #655 regression: the streak used to be read straight off the data with
-	// no check against the calendar at all, so a rider who stopped weeks ago
-	// (but whose last active week was still inside the progressWeeks window)
-	// kept seeing their old streak forever.
+	// The calendar ends a streak too, or a rider who stopped weeks ago keeps their old streak forever.
 	t.Run("a streak that's over doesn't keep counting", func(t *testing.T) {
 		w := weeks(5, func(int) float64 { return 50 }, func(int) float64 { return 25 })
 		lastActive := w[len(w)-1].Start
@@ -174,9 +162,7 @@ func TestCurrentStreakWeeks(t *testing.T) {
 			}
 		})
 		t.Run("a full week with nothing logged ends it", func(t *testing.T) {
-			// lastActive+7..+13 is still the grace week (W1) — the streak only
-			// actually breaks once that whole week has gone by with no ride,
-			// i.e. once "now" reaches the week after it (+14).
+			// Days +7 to +13 are the grace week; the streak breaks only once now reaches the week after it.
 			now := lastActive.AddDate(0, 0, 14)
 			if got := currentStreakWeeks(w, now); got != 0 {
 				t.Errorf("currentStreakWeeks = %d, want 0 (a whole week has passed with no ride)", got)
@@ -198,9 +184,7 @@ func TestMondayOfWeek(t *testing.T) {
 	if got := mondayOfWeek(thursday); !got.Equal(want) {
 		t.Errorf("mondayOfWeek(%v) = %v, want %v", thursday, got, want)
 	}
-	// A Sunday belongs to the ISO week that started the Monday before it, not
-	// the one about to start — Go's Weekday() calls Sunday 0, which is
-	// exactly the off-by-one this function exists to avoid.
+	// Sunday belongs to the week begun the Monday before; Go's Weekday() calls Sunday 0, the off-by-one to avoid.
 	sunday := time.Date(2026, 1, 11, 8, 0, 0, 0, time.UTC)
 	if got := mondayOfWeek(sunday); !got.Equal(want) {
 		t.Errorf("mondayOfWeek(%v) = %v, want %v", sunday, got, want)
@@ -211,8 +195,7 @@ func TestMondayOfWeek(t *testing.T) {
 	}
 }
 
-// Minutes on a trainer went no km (#1956): the speed is over the time
-// outside only, and a block without a ride outside has none.
+// Trainer time covers no km: speed counts the time outside only, and a block with none outside has no speed.
 func TestBlockSpeedOutsideOnly(t *testing.T) {
 	block := []Week{
 		{DistanceMeters: 30_000, MovingSeconds: 3600 + 3600, IndoorMovingSeconds: 3600}, // 30 km/h outside
@@ -225,8 +208,7 @@ func TestBlockSpeedOutsideOnly(t *testing.T) {
 	}
 }
 
-// A winter on the trainer (#1956, #1958): more hours than in autumn, almost
-// no km. The weeks are compared by time, nothing says "slower" or "less".
+// A trainer winter has more hours than autumn, almost no km: compared by time, nothing says slower or less.
 func TestProgressStatementsTrainerWinter(t *testing.T) {
 	w := weeks(8, func(int) float64 { return 80 }, func(int) float64 { return 25 })
 	for i := 4; i < 8; i++ {
@@ -247,7 +229,7 @@ func TestProgressStatementsTrainerWinter(t *testing.T) {
 	}
 }
 
-// Fewer km are only "weniger unterwegs" if the time went down too (#1956).
+// Fewer km are only "weniger unterwegs" if the time went down too.
 func TestProgressStatementsFewerKmSameTime(t *testing.T) {
 	w := weeks(8, func(i int) float64 {
 		if i >= 4 {
@@ -256,8 +238,7 @@ func TestProgressStatementsFewerKmSameTime(t *testing.T) {
 		return 80
 	}, func(int) float64 { return 25 })
 	for i := 4; i < 8; i++ {
-		// Same total time as before: the missing km went to a trainer hour,
-		// a minority of the week, so it is no trainer winter yet.
+		// The missing km went to a trainer hour, a minority of the week: same total time, no trainer winter.
 		w[i].MovingSeconds += int((80.0 - 50.0) / 25 * 3600)
 		w[i].IndoorMovingSeconds = int((80.0 - 50.0) / 25 * 3600)
 	}

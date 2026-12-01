@@ -29,8 +29,7 @@ func TestTrainingLevelBands(t *testing.T) {
 	}
 }
 
-// The bar shows progress THROUGH the band, so it has to rise within a band and
-// reset when the next one starts — otherwise it says nothing the number didn't.
+// The bar shows progress through the band, or it would say nothing the number does not.
 func TestTrainingLevelProgressWithinBand(t *testing.T) {
 	low := TrainingStatus(days(30, 45, 45, 0)).Gauge  // just into 40–70
 	high := TrainingStatus(days(30, 65, 65, 0)).Gauge // near its top

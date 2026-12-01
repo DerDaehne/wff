@@ -1,7 +1,6 @@
 package analyze
 
-// Integration test against a real Postgres instance. Skipped if DATABASE_URL
-// is unset — see backend/README.md for the scratch-cluster invocation.
+// Needs Postgres via DATABASE_URL and skips without it; backend/README.md shows how to start one.
 
 import (
 	"context"
@@ -26,8 +25,7 @@ func TestComputePowerCurveIndependentOfFTP(t *testing.T) {
 	defer pool.Close()
 
 	stamp := time.Now().UnixNano()
-	// Deliberately no FTP configured — the whole point of #592 is that the
-	// power curve does not wait on one.
+	// No FTP configured: the power curve must not wait for one.
 	var userID int64
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
@@ -45,9 +43,7 @@ func TestComputePowerCurveIndependentOfFTP(t *testing.T) {
 	).Scan(&activityID); err != nil {
 		t.Fatalf("insert activity: %v", err)
 	}
-	// 40 one-second samples at a constant 200 W — the best average for every
-	// window that fits is trivially 200, and no window longer than 40 s
-	// should produce a point at all.
+	// 40 s at a constant 200 W: every window that fits averages 200, and longer ones get no point.
 	for i := range 40 {
 		if _, err := pool.Exec(ctx,
 			`INSERT INTO samples (activity_id, time, power_watts) VALUES ($1, $2, 200)`,

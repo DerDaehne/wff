@@ -1,7 +1,6 @@
 package analyze
 
-// Integration test against a real Postgres instance. Skipped if DATABASE_URL
-// is unset — see backend/README.md for the scratch-cluster invocation.
+// Needs Postgres via DATABASE_URL and skips without it; backend/README.md shows how to start one.
 
 import (
 	"context"
@@ -25,18 +24,10 @@ func TestCompareTrainingSuccessRespectsOptIn(t *testing.T) {
 	}
 	defer pool.Close()
 
-	// CompareTrainingSuccess queries every opted-in user in the whole
-	// database, not just ones this test created — unlike the rest of this
-	// package's tests, leftover rows from a previous run (or a crashed one)
-	// would silently corrupt the very thing being asserted on. Clean up
-	// unconditionally, not just on success.
-	//
-	// A plain defer, not t.Cleanup: t.Cleanup callbacks run only after the
-	// test function itself has returned — by which point the deferred
-	// pool.Close() above has already fired. Registering this defer AFTER
-	// pool.Close() runs it FIRST (LIFO), while the pool is still open.
+	// CompareTrainingSuccess reads every opted-in user, so rows left by earlier runs would skew it.
 	stamp := time.Now().UnixNano()
 	var createdUserIDs []int64
+	// A defer, not t.Cleanup: registered after pool.Close's defer, it runs first, while the pool is still open.
 	defer func() {
 		if len(createdUserIDs) == 0 {
 			return
@@ -71,8 +62,7 @@ func TestCompareTrainingSuccessRespectsOptIn(t *testing.T) {
 		}
 	}
 
-	// Rising: a big effort five weeks ago has decayed, a bigger one recently
-	// pushes CTL up — a real, improving trend.
+	// A big effort five weeks ago has decayed and a bigger one recently pushes CTL up: a real rising trend.
 	rising := makeUser("Rising", true)
 	insertRide(rising, 35, 60)
 	insertRide(rising, 1, 120)
@@ -80,8 +70,7 @@ func TestCompareTrainingSuccessRespectsOptIn(t *testing.T) {
 	// Opted in, but never ridden with a computed TSS — honest nil, not zero.
 	makeUser("NoHistory", true)
 
-	// Never opted in — must not appear to anyone, and (in its own request)
-	// must not see anyone else either.
+	// Never opted in: appears to nobody and, in its own request, sees nobody.
 	notParticipating := makeUser("NotParticipating", false)
 	insertRide(notParticipating, 35, 200)
 	insertRide(notParticipating, 1, 200)
@@ -135,8 +124,6 @@ func TestCompareTrainingSuccessRespectsOptIn(t *testing.T) {
 			t.Errorf("NoHistory's delta = %v, want nil — no TSS-based rides at all", *noHistoryEntry.DeltaCTL)
 		}
 
-		// The rider with a real (positive) delta must sort ahead of the one
-		// with no answer at all.
 		if result.Entries[0].DisplayName != "Rising" {
 			t.Errorf("Entries[0] = %q, want Rising first (nil deltas sort last)", result.Entries[0].DisplayName)
 		}

@@ -1,7 +1,6 @@
 package analyze_test
 
-// Integration test against a real Postgres instance. Skipped if DATABASE_URL
-// is unset — see backend/README.md for the scratch-cluster invocation.
+// Needs Postgres via DATABASE_URL and skips without it; backend/README.md shows how to start one.
 
 import (
 	"context"
@@ -43,9 +42,7 @@ func TestActivityHRFallbackWhenNoPowerData(t *testing.T) {
 		t.Fatalf("insert test user: %v", err)
 	}
 
-	// An activity with heart-rate samples but no power at all (e.g. an
-	// older HR-only device) — built directly, since fitfixture always
-	// includes power.
+	// Built by hand because fitfixture always records power; this ride has heart rate only.
 	var activityID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO activities (user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds)
@@ -54,9 +51,7 @@ func TestActivityHRFallbackWhenNoPowerData(t *testing.T) {
 	).Scan(&activityID); err != nil {
 		t.Fatalf("insert HR-only activity: %v", err)
 	}
-	// Constant 150 bpm, one sample per second for an hour. Per-second is what
-	// a real recording looks like, and the load is now integrated over the
-	// sample gaps rather than read off the ride's average.
+	// 150 bpm once a second for an hour, like a real recording: the load integrates over the sample gaps.
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO samples (activity_id, time, heart_rate)
 		SELECT $1, now() + make_interval(secs => g), 150 FROM generate_series(0, 3600) g`,
@@ -103,8 +98,7 @@ func TestActivityHRFallbackNoOpWithoutLTHR(t *testing.T) {
 
 	stamp := time.Now().UnixNano()
 	var userID int64
-	// No lthr_bpm configured, and no ride with a maximum pulse to assume one
-	// from (#1955): nothing to compute a load on.
+	// No threshold entered and no ride with a maximum pulse to assume one from: nothing to load against.
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
 		fmt.Sprintf("hr-nolthr-%d", stamp), "No LTHR Test",
@@ -141,9 +135,7 @@ func TestActivityHRFallbackNoOpWithoutLTHR(t *testing.T) {
 	}
 }
 
-// A café stop must not be counted as half an hour at riding intensity, and a
-// ride left on the old average-based number must be brought onto the new one
-// without anybody touching it (#622).
+// A café stop is no half hour at riding intensity, and rows scored by the old average formula get rescored.
 func TestRecomputeHeartRateLoadDropsStopsAndFixesOldRows(t *testing.T) {
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
@@ -165,9 +157,7 @@ func TestRecomputeHeartRateLoadDropsStopsAndFixesOldRows(t *testing.T) {
 		t.Fatalf("insert test user: %v", err)
 	}
 
-	// Two half-hours of riding at 150 bpm with a 30-minute stop in between,
-	// and a deliberately wrong TSS already stored — as if the row had been
-	// scored by the old formula.
+	// Two half hours at 150 bpm around a 30-minute stop, with a wrong TSS stored as if by the old formula.
 	var activityID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO activities (user_id, external_uid, sport, started_at,
@@ -205,9 +195,7 @@ func TestRecomputeHeartRateLoadDropsStopsAndFixesOldRows(t *testing.T) {
 	}
 }
 
-// Without an entered threshold the load uses the zones' stand-in (#1955):
-// 92 % of the hardest plausible pulse, marked as assumed. Entering a threshold
-// replaces it and the mark goes.
+// Without an entered threshold the load assumes 92 % of the hardest plausible pulse until one is entered.
 func TestActivityHRAssumedThreshold(t *testing.T) {
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {

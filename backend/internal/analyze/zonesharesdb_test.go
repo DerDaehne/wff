@@ -1,7 +1,6 @@
 package analyze
 
-// Integration test against a real Postgres instance. Skipped if DATABASE_URL
-// is unset — see backend/README.md for the scratch-cluster invocation.
+// Needs Postgres via DATABASE_URL and skips without it; backend/README.md shows how to start one.
 
 import (
 	"context"
@@ -56,8 +55,7 @@ func TestActivityZoneSharesKeepsRidesSeparate(t *testing.T) {
 		return id
 	}
 
-	// At LTHR 160: 140 bpm (87.5 %) sits in "endurance", 155 bpm (96.9 %) in
-	// "threshold".
+	// At LTHR 160, 140 bpm (87.5 %) is endurance and 155 bpm (96.9 %) threshold.
 	easyID := insertRide(2, 140)
 	hardID := insertRide(1, 155)
 

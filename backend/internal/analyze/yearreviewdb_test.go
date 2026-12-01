@@ -1,7 +1,6 @@
 package analyze
 
-// Integration test against a real Postgres instance. Skipped if DATABASE_URL
-// is unset — see backend/README.md for the scratch-cluster invocation.
+// Needs Postgres via DATABASE_URL and skips without it; backend/README.md shows how to start one.
 
 import (
 	"context"
@@ -55,7 +54,7 @@ func TestYearReviewSumsAndPicksHighlights(t *testing.T) {
 	hardestID := insert(7, 50_000, 200, 250)
 	insert(1, 30_000, 100, 50)
 
-	// Also plant one ride the year before — must not leak into 2026's sums.
+	// A ride the year before must not leak into 2026's sums.
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO activities
 			(user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds, distance_meters)

@@ -1,7 +1,6 @@
 package analyze_test
 
-// Integration test against a real Postgres instance. Skipped if DATABASE_URL
-// is unset — see backend/README.md for the scratch-cluster invocation.
+// Needs Postgres via DATABASE_URL and skips without it; backend/README.md shows how to start one.
 
 import (
 	"context"
@@ -36,10 +35,7 @@ func TestTrainingLoadSumsMultipleRidesPerDay(t *testing.T) {
 		t.Fatalf("insert test user: %v", err)
 	}
 
-	// Two rides on the same UTC calendar day: a morning ride and an evening
-	// ride, TSS 40 and 60 - must be combined into a single day's TSS=100.
-	// This is also the user's first-ever ride day, so it's series[0]
-	// regardless of how many (decaying, TSS=0) days follow up to today.
+	// The rider's first ride day, so it is series[0] however many rest days follow up to today.
 	day := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	insertActivityWithTSS(t, ctx, pool, userID, fmt.Sprintf("morning-%d", stamp), day.Add(7*time.Hour), 40)
 	insertActivityWithTSS(t, ctx, pool, userID, fmt.Sprintf("evening-%d", stamp), day.Add(18*time.Hour), 60)

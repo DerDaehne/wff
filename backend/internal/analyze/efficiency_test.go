@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// steadyRide builds a ride at a constant speed where heart rate drifts from
-// hrStart to hrEnd — the drift is what decoupling measures.
+// steadyRide is one sample a minute at a constant speed, heart rate drifting linearly from hrStart to hrEnd.
 func steadyRide(minutes int, speedMps, hrStart, hrEnd float64) []EffortSample {
 	samples := make([]EffortSample, minutes)
 	for i := range samples {
@@ -35,9 +34,7 @@ func TestEfficiencyDetectsSteadyRide(t *testing.T) {
 }
 
 func TestEfficiencyDetectsDrift(t *testing.T) {
-	// 140 -> 160 over two hours means half-means of ~145 and ~155, i.e. ~6.5 %
-	// decoupling: real drift, but the mild kind. The bands have to tell that
-	// apart from a ride that actually fell apart.
+	// 140 → 160 bpm gives half-means of ~145 and ~155, ~6.5 % decoupling: real drift, but the mild band.
 	mild, ok := EfficiencyOf(steadyRide(120, 8, 140, 160), f64(0.65), 1.02)
 	if !ok {
 		t.Fatal("ride should be evaluated")
@@ -62,9 +59,7 @@ func TestEfficiencyDetectsDrift(t *testing.T) {
 	}
 }
 
-// The refusals are the point of this feature: outside a steady aerobic ride
-// both numbers describe nothing, and a decoupling figure from an interval
-// session would be read as a fitness verdict.
+// Outside a steady aerobic ride both numbers mean nothing, and an interval session's would read as a verdict.
 func TestEfficiencyRefusesWhereItMeansNothing(t *testing.T) {
 	t.Run("too short", func(t *testing.T) {
 		if _, ok := EfficiencyOf(steadyRide(20, 8, 140, 150), f64(0.65), 1.02); ok {
@@ -95,8 +90,7 @@ func TestEfficiencyRefusesWhereItMeansNothing(t *testing.T) {
 	})
 }
 
-// Halves must be split by elapsed time, not by sample count: a ride recorded
-// densely at the start would otherwise compare 40 minutes against 80.
+// Split by sample count, a ride recorded densely at the start would compare 40 minutes against 80.
 func TestEfficiencySplitsByTimeNotSampleCount(t *testing.T) {
 	speed, hr := 8.0, 140.0
 	var samples []EffortSample
@@ -139,7 +133,6 @@ func TestEfficiencyPrefersPowerOverSpeed(t *testing.T) {
 	if !e.FromPower {
 		t.Error("power data present but the speed variant was used")
 	}
-	// 180 W / 140 bpm ≈ 1.29
 	if e.Factor < 1.2 || e.Factor > 1.4 {
 		t.Errorf("factor %.2f, want ~1.29 (180 W / 140 bpm)", e.Factor)
 	}

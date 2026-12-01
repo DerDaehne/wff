@@ -6,8 +6,7 @@ import (
 )
 
 func TestZoneBoundsScaleWithThreshold(t *testing.T) {
-	// Zone edges are percentages of LTHR, so a threshold of 160 puts the
-	// grey-zone floor (90 %) at 144 bpm.
+	// Zone edges are shares of LTHR: at 160 the grey-zone floor (90 %) is 144 bpm.
 	got := ZoneBounds(160)
 	want := []float64{129.6, 144, 150.4, 160}
 	if len(got) != len(want) {
@@ -40,8 +39,7 @@ func TestRideZonesNamesTheBandTheRideLivedIn(t *testing.T) {
 	}
 }
 
-// An interval session spends most of its time recovering. Calling it "mostly
-// ganz locker" would sit right under the card calling the same ride hard.
+// An interval session mostly recovers; calling it "ganz locker" would contradict the card calling it hard.
 func TestRideZonesDoesNotCallAnIntervalRideEasy(t *testing.T) {
 	// 40 min in the recovery band between efforts, 20 min above threshold.
 	d, ok := RideZones([]int{2400, 0, 0, 0, 1200})
@@ -57,13 +55,9 @@ func TestRideZonesDoesNotCallAnIntervalRideEasy(t *testing.T) {
 	}
 }
 
-// Power IF and pulse IF are different scales, and one ceiling for both made
-// every normal base ride look non-aerobic — which silently emptied the
-// endurance analysis for anyone riding on a heart-rate strap alone (#630).
+// Power and pulse IF differ in scale; one ceiling for both empties strap-only riders' endurance analysis.
 func TestAerobicCeilingDiffersByScale(t *testing.T) {
-	// A calm base hour: around 0.65 of threshold power, around 0.88 of
-	// threshold pulse. Both readings describe the same ride, and both have to
-	// pass as aerobic.
+	// One calm base hour reads ~0.65 of threshold power and ~0.88 of threshold pulse; both must pass as aerobic.
 	if 0.65 > aerobicMaxIF(true) {
 		t.Errorf("power ceiling %.2f rejects a calm base ride at IF 0.65", aerobicMaxIF(true))
 	}
@@ -79,8 +73,7 @@ func TestAerobicCeilingDiffersByScale(t *testing.T) {
 	}
 }
 
-// The band a ride's title and effort card come from has to be the band its zone
-// chart would put that same intensity in.
+// A ride's title and effort card must use the band its zone chart puts the same intensity in.
 func TestEffortBandMatchesTheZoneChart(t *testing.T) {
 	for ratio, want := range map[float64]string{
 		0.70: "recovery",
@@ -94,8 +87,7 @@ func TestEffortBandMatchesTheZoneChart(t *testing.T) {
 		}
 	}
 
-	// The same intensity of 0.88 has to mean two different things depending on
-	// where it came from — otherwise one of the two paths is being mislabelled.
+	// 0.88 means different efforts on the pulse and the power scale, or one of the two paths is mislabelled.
 	if got := effortBands[effortBandFor(0.88, false)].session; got != "Grundlagenfahrt" {
 		t.Errorf("IF_hr 0.88 titled %q, want Grundlagenfahrt", got)
 	}
@@ -105,16 +97,14 @@ func TestEffortBandMatchesTheZoneChart(t *testing.T) {
 }
 
 func TestRideZonesRefuseWhenBarelyAnyPulseWasRecorded(t *testing.T) {
-	// Five minutes: the strap was picked up late, or fell off early. A
-	// distribution over that describes the strap, not the ride.
+	// Five minutes of pulse (a strap picked up late or lost early) describe the strap, not the ride.
 	if _, ok := RideZones([]int{60, 240, 0, 0, 0}); ok {
 		t.Error("a five-minute distribution was reported as if it described the ride")
 	}
 }
 
 func TestWeeklyVerdictNamesTheGreyZoneProblem(t *testing.T) {
-	// Four hours, more than a third of it in the tempo band: the classic
-	// recreational pattern.
+	// Four hours, over a third of it in the tempo band: the classic recreational pattern.
 	d := WeeklyZones([]int{1800, 6600, 5400, 600, 0})
 	if len(d.Statements) != 1 {
 		t.Fatalf("statements = %+v, want one verdict", d.Statements)

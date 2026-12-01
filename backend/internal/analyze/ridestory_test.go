@@ -18,8 +18,7 @@ func kinds(s Story) map[string]string {
 	return out
 }
 
-// statementOf finds the one statement of a given kind, for tests that need
-// more than its Text (e.g. Metrics).
+// statementOf returns the first statement of a kind, for tests that need more than its Text.
 func statementOf(s Story, kind string) (Statement, bool) {
 	for _, st := range s.Statements {
 		if st.Kind == kind {
@@ -49,8 +48,7 @@ func TestRideStorySessionBands(t *testing.T) {
 		if story.Title != tc.headline {
 			t.Errorf("IF %.2f: title %q, want %q", tc.ifactor, story.Title, tc.headline)
 		}
-		// Distance and duration moved out of the title into the headline stats,
-		// so they can be typeset large with a small unit (#607).
+		// Distance and duration are headline stats, typeset large with a small unit, not part of the title.
 		stats := map[string]string{}
 		for _, s := range story.Stats {
 			stats[s.Label] = s.Value + " " + s.Unit
@@ -86,8 +84,7 @@ func TestGermanDate(t *testing.T) {
 	}
 }
 
-// Without FTP or LTHR there is no intensity at all — the story must say so
-// instead of pretending the ride was easy.
+// Without FTP or LTHR there is no intensity; the story says so instead of calling the ride easy.
 func TestRideStoryWithoutIntensity(t *testing.T) {
 	story := RideStory(RideFacts{DistanceMeters: f64(20000), ElapsedSeconds: 3600})
 
@@ -199,9 +196,7 @@ func TestRideStoryLoadBands(t *testing.T) {
 	}
 }
 
-// Statement.Metrics (#651) is what the frontend's compact row typesets as a
-// big number instead of showing the pre-formatted Metric string — every
-// statement kind that carries a single clear value must populate it.
+// The frontend typesets Statement.Metrics as big numbers, so each kind with one clear value fills it.
 func TestRideStoryMetricsAreStructured(t *testing.T) {
 	story := RideStory(RideFacts{
 		IntensityFactor: f64(0.89),
@@ -227,9 +222,7 @@ func TestRideStoryMetricsAreStructured(t *testing.T) {
 	}
 }
 
-// The climb and wind statements used to describe everything in prose and
-// leave the bottom sheet's tile grid with nothing to show but the fallback
-// Metric string — the numbers were already computed, just never split out.
+// Without Metrics the bottom sheet's tile grid has nothing to show but the fallback Metric string.
 func TestClimbStatementMetricsIncludeDistanceGradeAndDuration(t *testing.T) {
 	f := RideFacts{Course: &CourseStats{
 		BestClimb: &Climb{DistanceMeters: 4200, GainMeters: 180, GradePct: 6.4, Seconds: 900, VAM: 720},

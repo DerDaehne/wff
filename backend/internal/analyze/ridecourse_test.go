@@ -9,8 +9,7 @@ import (
 
 var rideStart = time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
 
-// track builds samples along a straight line from a start point, one every 5
-// seconds, optionally climbing at a fixed grade.
+// track is n samples 5 s apart on a straight line, each step moving dLat/dLon and climbing altStep.
 func track(startLat, startLon, dLat, dLon float64, n int, startAlt, altStep float64, from time.Time) []CourseSample {
 	out := make([]CourseSample, 0, n)
 	for i := 0; i < n; i++ {
@@ -32,9 +31,7 @@ func wind(speed, direction float64, hours ...time.Time) []WindBucket {
 	return out
 }
 
-// The whole point of #606: an out-and-back into a steady wind must not average
-// itself out. The hourly headwind column does exactly that; per-segment
-// projection must report roughly half the distance against and half with.
+// An hourly headwind average cancels out on an out-and-back; per-segment projection must not.
 func TestCourseOutAndBackDoesNotCancelWind(t *testing.T) {
 	// East for ~1.1 km, then back west along the same line.
 	out := track(48.1372, 11.5755, 0, 0.00015, 100, 500, 0, rideStart)
@@ -83,10 +80,7 @@ func TestCourseWindClassification(t *testing.T) {
 	}
 }
 
-// A ride that spans hours the weather API failed to enrich (nil speed/
-// direction, a gap in coverage) must not have its wind average diluted by
-// those empty buckets — only the hours that actually have a reading count
-// toward the mean.
+// Hours the weather API failed to enrich have no reading and must not dilute the wind mean.
 func TestCourseMeanWindSpeedIgnoresUnenrichedHours(t *testing.T) {
 	east := track(48.1372, 11.5755, 0, 0.00015, 60, 500, 0, rideStart)
 	winds := wind(6, 90, rideStart)
@@ -121,9 +115,7 @@ func TestCourseTerrain(t *testing.T) {
 	}
 }
 
-// Distance and speed must come from what the device recorded, not from the GPS
-// track: a wheel sensor keeps counting through tunnels and dropouts, and it is
-// the figure the rider saw on the head unit.
+// A wheel sensor counts through tunnels and dropouts, and the rider saw its figure on the head unit.
 func TestDistanceAndSpeedPreferTheRecordedValue(t *testing.T) {
 	recorded := 42300.0
 	f := RideFacts{
@@ -175,8 +167,7 @@ func TestCourseWithoutGPS(t *testing.T) {
 	}
 }
 
-// The whole reason #606 exists: a bike with no power meter and no HR strap
-// must still get real statements, not just the FTP hint.
+// A bike without power meter or heart-rate strap still gets real statements, not just the FTP hint.
 func TestRideStoryWithoutPowerOrHeartRate(t *testing.T) {
 	course := &CourseStats{
 		DistanceMeters:      42000,
@@ -226,8 +217,7 @@ func TestRideStoryWithoutPowerOrHeartRate(t *testing.T) {
 		t.Errorf("terrain statement lost its numbers: %q", context[1])
 	}
 
-	// More than three statements total is the acceptance criterion: several
-	// real readings, not one apology.
+	// Several real readings, not one apology: at least four statements.
 	if len(story.Statements) < 4 {
 		t.Errorf("only %d statements for a ride without power/HR: %+v", len(story.Statements), story.Statements)
 	}

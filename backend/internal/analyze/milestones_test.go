@@ -19,7 +19,6 @@ func TestDistanceMilestoneOnlyOnANewRecord(t *testing.T) {
 		t.Error("matching the existing record was reported as beating it")
 	}
 
-	// Shorter than the record.
 	f.DistanceMeters = new(80_000.0)
 	if _, ok := distanceMilestone(f); ok {
 		t.Error("a shorter ride was reported as a new distance record")

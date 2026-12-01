@@ -1,7 +1,6 @@
 package analyze_test
 
-// Integration test against a real Postgres instance. Skipped if DATABASE_URL
-// is unset — see backend/README.md for the scratch-cluster invocation.
+// Needs Postgres via DATABASE_URL and skips without it; backend/README.md shows how to start one.
 
 import (
 	"context"
@@ -15,9 +14,7 @@ import (
 	"github.com/DerDaehne/wff/internal/db"
 )
 
-// A rider who has only been on the trainer lately (#1959) is not sent up a
-// hill, is asked for the weight for calories, and gets the threshold test as a
-// trainer session — still, while the app only has an estimate.
+// A trainer-only rider is not sent up a hill, is asked for the weight, and gets the threshold test indoors.
 func TestDataGapsTrainerOnly(t *testing.T) {
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {

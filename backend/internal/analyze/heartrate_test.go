@@ -12,8 +12,7 @@ func steadyTrace(bpm float64, seconds int) []HRPoint {
 }
 
 func TestComputeHRMetricsHandCalculated(t *testing.T) {
-	// 150 bpm at LTHR 165 for 1h: IF_hr = 150/165 = 0.90909..., TSS =
-	// 1h * IF_hr^2 * 100 = 82.6446...
+	// 150 bpm at LTHR 165 for 1 h: IF = 150/165 ≈ 0.909, TSS = 1 h × IF² × 100 ≈ 82.64.
 	metrics := ComputeHRMetrics(steadyTrace(150, 3600), 165)
 	if metrics == nil {
 		t.Fatal("ComputeHRMetrics = nil, want a result")
@@ -27,16 +26,13 @@ func TestComputeHRMetricsHandCalculated(t *testing.T) {
 		t.Errorf("TSS = %v, want %v", metrics.TSS, wantTSS)
 	}
 
-	// Riding exactly at LTHR for 1h must equal 100 TSS, same anchor point as
-	// riding exactly at FTP for 1h in the power path.
+	// An hour exactly at LTHR is 100 TSS, the same anchor as an hour at FTP on the power path.
 	atThreshold := ComputeHRMetrics(steadyTrace(165, 3600), 165)
 	if atThreshold == nil || !almostEqual(atThreshold.TSS, 100, 1e-9) {
 		t.Errorf("1h at LTHR: TSS = %v, want 100", atThreshold)
 	}
 }
 
-// The whole point of #622: an interval hour and a steady hour with the same
-// average heart rate must no longer produce the same load.
 func TestComputeHRMetricsIntervalsOutweighTheirAverage(t *testing.T) {
 	const lthr = 165
 	// Ten minutes at 180, fifty at 144 — average exactly 150.
@@ -64,8 +60,7 @@ func TestComputeHRMetricsIntervalsOutweighTheirAverage(t *testing.T) {
 	if !almostEqual(ragged.IntensityFactor, wantIF, 1e-6) {
 		t.Errorf("interval IF = %v, want %v", ragged.IntensityFactor, wantIF)
 	}
-	// TSS = hours * IF^2 * 100 must still hold exactly, or the intensity shown
-	// on the ride page and the load behind the fitness curve disagree.
+	// TSS = hours × IF² × 100 must hold exactly, or the ride page's intensity and the fitness curve disagree.
 	if want := ragged.IntensityFactor * ragged.IntensityFactor * 100; !almostEqual(ragged.TSS, want, 1e-9) {
 		t.Errorf("TSS = %v, want %v (hours * IF^2 * 100)", ragged.TSS, want)
 	}

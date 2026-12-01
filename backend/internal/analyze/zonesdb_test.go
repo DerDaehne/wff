@@ -1,11 +1,6 @@
 package analyze
 
-// Integration test against a real Postgres instance. Skipped if DATABASE_URL
-// is unset — see backend/README.md for the scratch-cluster invocation.
-//
-// The zone aggregation runs in SQL (window function, bucketing, gap filter),
-// so it cannot be checked with the pure-Go tests next door — and it is exactly
-// the kind of query where an off-by-one lands silently.
+// Needs Postgres via DATABASE_URL (skips without): zone sums run in SQL, where an off-by-one lands silently.
 
 import (
 	"context"
@@ -69,8 +64,7 @@ func TestZoneSecondsCountsTimeNotSamples(t *testing.T) {
 		t.Fatalf("zoneSeconds: %v", err)
 	}
 
-	// The first sample of the ride has no predecessor, so its second is not
-	// counted anywhere; the step between two blocks belongs to the later one.
+	// The first sample has no predecessor and counts nowhere; a step between blocks belongs to the later one.
 	want := []int{59, 60, 0, 59, 0}
 	for i := range want {
 		if seconds[i] != want[i] {

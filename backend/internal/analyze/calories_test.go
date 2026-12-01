@@ -6,9 +6,7 @@ import (
 )
 
 func TestCaloriesHandCalculated(t *testing.T) {
-	// Keytel, male: -55.0969 + 0.6309*141 + 0.1988*78 + 0.2017*40
-	//             = -55.0969 + 88.9569 + 15.5064 + 8.068 = 57.4344 kJ/min
-	// / 4.184 = 13.7273 kcal/min, over 60 min = 824 kcal.
+	// Keytel, male: (-55.0969 + 0.6309·141 + 0.1988·78 + 0.2017·40) kJ/min ÷ 4.184 × 60 min ≈ 824 kcal.
 	got, ok := Calories(141, 3600, 78, 40, SexMale)
 	if !ok {
 		t.Fatal("refused a normal hour at 141 bpm")
@@ -17,8 +15,7 @@ func TestCaloriesHandCalculated(t *testing.T) {
 		t.Errorf("kcal = %d, want ~824", got)
 	}
 
-	// The female coefficients are a different set, not a scaled version — the
-	// same inputs must not come out the same.
+	// The female coefficients are a different set, not a scaled copy: the same inputs must differ.
 	female, ok := Calories(141, 3600, 78, 40, SexFemale)
 	if !ok {
 		t.Fatal("refused the same hour for the female coefficients")
@@ -36,8 +33,7 @@ func TestCaloriesScalesWithTime(t *testing.T) {
 	}
 }
 
-// The regression was fitted on people who were exercising. Extrapolating below
-// that range produces negative numbers, and a made-up figure is worse than none.
+// Fitted on exercising people, the regression goes negative below that range; no figure beats a made-up one.
 func TestCaloriesRefusesOutsideItsRange(t *testing.T) {
 	cases := map[string]struct {
 		hr      float64
@@ -60,8 +56,7 @@ func TestCaloriesRefusesOutsideItsRange(t *testing.T) {
 	}
 }
 
-// Age has to come from the season the ride happened in, or a three-year-old
-// ride gets recomputed with today's age every time the app is opened.
+// Age comes from the ride's own year, or an old ride gets recomputed with today's age on every visit.
 func TestAgeComesFromTheRidesOwnYear(t *testing.T) {
 	year := 1985
 	f := RideFacts{BirthYear: &year, StartedAt: time.Date(2020, 6, 1, 0, 0, 0, 0, time.UTC)}

@@ -6,10 +6,7 @@ import (
 )
 
 func TestComputeSeriesHandCalculated(t *testing.T) {
-	// Chosen so the fractions come out clean by hand:
-	// Day1 TSS=42 -> ctl1 = 42/42 = 1 exactly, atl1 = 42/7 = 6 exactly.
-	// Day2 TSS=0  -> ctl2 = 41/42, atl2 = 36/7.
-	// Day3 TSS=0  -> ctl3 = (41/42)^2 = 1681/1764, atl3 = (36/7)*(6/7) = 216/49.
+	// TSS 42 on day 1 makes CTL 42/42 = 1 and ATL 42/7 = 6; rest days then decay them by 41/42 and 6/7.
 	day1 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	day2 := day1.AddDate(0, 0, 1)
 	day3 := day2.AddDate(0, 0, 1)
@@ -46,9 +43,7 @@ func checkDay(t *testing.T, got DayLoad, wantDate time.Time, wantTSS, wantCTL, w
 }
 
 func TestComputeSeriesRestDaysKeepDecaying(t *testing.T) {
-	// A block of TSS, then several rest days (TSS=0, no map entry at all -
-	// same as an explicit 0): CTL/ATL must keep decaying every day, not
-	// freeze or skip.
+	// Rest days have no map entry at all; CTL and ATL must still decay each day, not freeze or skip.
 	day1 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	lastDay := day1.AddDate(0, 0, 4) // 5 days total
 	tssByDay := map[time.Time]float64{day1: 100}

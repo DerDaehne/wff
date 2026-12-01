@@ -8,9 +8,7 @@ import (
 
 var trendNow = time.Date(2026, 7, 27, 12, 0, 0, 0, time.UTC)
 
-// trendRide is a ride that passes every selection rule: an hour, ridden calmly,
-// with heart rate recorded. Tests then break exactly one property of it, so a
-// failure names the rule that changed.
+// trendRide passes every selection rule; each test breaks one property, so a failure names that rule.
 func trendRide(daysAgo int, distanceMeters, avgHR float64) ComparableRide {
 	return ComparableRide{
 		Start:               trendNow.AddDate(0, 0, -daysAgo),
@@ -78,9 +76,7 @@ func TestDurationOutliersDropOut(t *testing.T) {
 		trendRide(14, 30000, 150),
 		trendRide(7, 30000, 150),
 	}
-	// A five-hour tour among one-hour rides: heart rate drifts over that
-	// distance, so its efficiency is lower for reasons that have nothing to do
-	// with fitness.
+	// A five-hour tour's heart rate drifts with distance, lowering its efficiency for reasons other than fitness.
 	tour := trendRide(3, 140000, 150)
 	tour.MovingSeconds = 18000
 	tour.ElevationGainMeters = 1400
@@ -102,8 +98,7 @@ func TestClimbingOnlyDisqualifiesWithoutPower(t *testing.T) {
 		trendRide(14, 30000, 150),
 		trendRide(7, 30000, 150),
 	}
-	// 1200 m of climbing over 30 km: speed per heartbeat collapses on that,
-	// while watts per heartbeat do not care.
+	// 1200 m of climbing over 30 km collapses speed per heartbeat; watts per heartbeat do not care.
 	mountain := trendRide(3, 30000, 150)
 	mountain.ElevationGainMeters = 1200
 

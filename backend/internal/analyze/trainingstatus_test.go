@@ -6,9 +6,7 @@ import (
 	"time"
 )
 
-// days builds a CTL series ending today: ctlFrom at the start, ctlTo at the
-// end, linear in between. TSB is set on the last day only, which is all the
-// status reads.
+// days ends today, CTL linear from ctlFrom to ctlTo; only the last day has a TSB, all the status reads.
 func days(n int, ctlFrom, ctlTo, finalTSB float64) []DayLoad {
 	out := make([]DayLoad, n)
 	start := time.Now().AddDate(0, 0, -(n - 1))
@@ -45,8 +43,7 @@ func TestTrainingStatusFormBands(t *testing.T) {
 	}
 }
 
-// The whole point of the dashboard: "werde ich besser?" must be answered, and
-// only when the data can answer it.
+// "Am I getting better?" gets an answer, but only when the data can give one.
 func TestTrainingStatusTrend(t *testing.T) {
 	rising := kinds(TrainingStatus(days(30, 30, 45, 5)))["trend"]
 	if !strings.Contains(rising, "gestiegen") {
@@ -63,8 +60,7 @@ func TestTrainingStatusTrend(t *testing.T) {
 		t.Errorf("flat fitness not reported: %q", flat)
 	}
 
-	// A tiny absolute change is not a trend even when the percentage is huge:
-	// CTL 2 → 3 is +50 %.
+	// A tiny absolute change is no trend even at a huge percentage: CTL 2 → 3 is +50 %.
 	noise := kinds(TrainingStatus(days(30, 2, 3, 5)))["trend"]
 	if !strings.Contains(noise, "gleich geblieben") {
 		t.Errorf("CTL 2->3 sold as a trend: %q", noise)
@@ -88,8 +84,7 @@ func TestTrainingStatusStatsKeepTheTechnicalName(t *testing.T) {
 	for _, s := range status.Stats {
 		labels[s.Label] = s.Value
 	}
-	// Plain word first, jargon in brackets — a rider who reads about CTL
-	// elsewhere still has to be able to connect it (#600, guideline 1).
+	// Plain word first, jargon in brackets, so a rider who reads about CTL elsewhere can connect the two.
 	for _, want := range []string{"Fitness (CTL)", "Müdigkeit (ATL)", "Frische (TSB)"} {
 		if _, ok := labels[want]; !ok {
 			t.Errorf("missing stat %q, got %v", want, labels)

@@ -31,7 +31,6 @@ func TestHeadlineStatsDefaultOrder(t *testing.T) {
 	}
 }
 
-// The whole point of #616: the rider's figure goes first.
 func TestHeadlineStatsHonoursPreference(t *testing.T) {
 	for _, tc := range []struct{ metric, wantFirst string }{
 		{MetricSpeed, "⌀ Tempo"},
@@ -52,8 +51,7 @@ func TestHeadlineStatsHonoursPreference(t *testing.T) {
 	}
 }
 
-// A preference must never produce an empty slot: this ride has no climbing
-// and no training load, so the next available figure has to move up.
+// A preference never leaves an empty slot: without climbing, the next available figure moves up.
 func TestHeadlineStatsSkipsMissingPreferredMetric(t *testing.T) {
 	f := RideFacts{
 		DistanceMeters: f64(20000),
@@ -96,10 +94,7 @@ func TestHeadlineStatsIgnoresUnknownPreference(t *testing.T) {
 	}
 }
 
-// The ride-detail grid (Nocturne reskin, 2026-08-30) shows every figure the
-// ride has, unlike headlineStats' curated 2-3 — but in a fixed order, and it
-// must still omit whatever the ride doesn't have data for rather than
-// showing a placeholder.
+// Unlike headlineStats' curated few, the detail grid shows every figure the ride has, in a fixed order.
 func TestDetailStatsFixedOrderWithEverythingAvailable(t *testing.T) {
 	f := fullRide()
 	f.AvgHeartRate = f64(142)
@@ -122,8 +117,7 @@ func TestDetailStatsOmitsWhatIsUnavailable(t *testing.T) {
 	}
 }
 
-// A ride on a trainer (#1957): no distance and no speed, so its tiles lead
-// with the time, and without an intensity its title says what it was.
+// A trainer ride has no distance or speed, so its tiles lead with time; without intensity its title names it.
 func TestDetailStatsTrainerRide(t *testing.T) {
 	f := RideFacts{Indoor: true, ElapsedSeconds: 3600, MovingSeconds: 3600, AvgHeartRate: f64(138)}
 	if got := strings.Join(statLabels(detailStats(f)), ","); got != "Dauer,⌀ Puls" {

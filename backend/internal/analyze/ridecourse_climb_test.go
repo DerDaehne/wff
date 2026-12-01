@@ -6,8 +6,7 @@ import (
 	"time"
 )
 
-// climbTrack builds a straight climb: n points, `metersPerStep` apart on the
-// ground, gaining `gainPerStep` each, one sample every `secondsPerStep`.
+// climbTrack heads east in n steps of lonStep degrees, each gainPerStep higher and secondsPerStep later.
 func climbTrack(n int, lonStep, gainPerStep float64, secondsPerStep int, from time.Time) []CourseSample {
 	out := make([]CourseSample, 0, n)
 	for i := range n {
@@ -23,10 +22,9 @@ func climbTrack(n int, lonStep, gainPerStep float64, secondsPerStep int, from ti
 	return out
 }
 
-// A real climb: ~3 km at ~8 %, ridden in 20 minutes => 720 m gain, VAM 2160.
+// A real climb: ~3 km at ~8 % in 20 minutes gains ~240 m, a VAM of ~720 m/h.
 func TestBestClimbReportsVAM(t *testing.T) {
-	// 0.0004° lon ≈ 30 m at 48°N; 100 steps ≈ 3 km. 7.2 m gain per step = 24 %…
-	// too steep, so use 2.4 m per 30 m = 8 %.
+	// 0.0004° lon ≈ 30 m at 48°N, so 100 steps ≈ 3 km; 2.4 m gain per step is 8 %.
 	samples := climbTrack(101, 0.0004, 2.4, 12, testStart)
 	stats := Course(samples, nil)
 
@@ -58,15 +56,13 @@ func TestRelativePowerFromVAM(t *testing.T) {
 		t.Errorf("W/kg = %.3f, want ~3.846", wkg)
 	}
 
-	// Same speed, steeper: more of the effort goes into lifting, so the same
-	// VAM means LESS relative power.
+	// The same VAM on a steeper grade means less relative power: more of the effort goes into lifting.
 	steeper, _ := Climb{VAM: 1000, GradePct: 10}.RelativePowerWkg()
 	if steeper >= wkg {
 		t.Errorf("10 %% gave %.2f W/kg, must be below the 6 %% value %.2f", steeper, wkg)
 	}
 
-	// Below 5 % air resistance dominates and the formula stops meaning
-	// anything — it must decline rather than answer.
+	// Below 5 % air resistance dominates and the formula means nothing, so it must decline.
 	if _, ok := (Climb{VAM: 1000, GradePct: 3}).RelativePowerWkg(); ok {
 		t.Error("estimate produced for a 3 % grade, where the formula does not hold")
 	}

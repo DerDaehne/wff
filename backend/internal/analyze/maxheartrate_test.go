@@ -26,9 +26,7 @@ func TestPlausibleAcceptsARealEffortAndRejectsALazyDay(t *testing.T) {
 	}
 }
 
-// A spike — an optical strap glitching on a bump, a dropped connection —
-// used to sail through as "the hardest ride yet" with no upper bound at all,
-// permanently poisoning the assumed LTHR derived from it (#736).
+// A strap glitch taken for the hardest ride would poison the assumed LTHR derived from it for good.
 func TestPlausibleRejectsASpike(t *testing.T) {
 	year := 1990 // Tanaka max at 36 is 182.8; 110% of that is ~201.
 	ride := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
@@ -38,15 +36,13 @@ func TestPlausibleRejectsASpike(t *testing.T) {
 		t.Error("220 bpm at 36 was accepted — that is 20% over the age-predicted maximum")
 	}
 
-	// A genuine outlier just past prediction is still accepted — the ceiling
-	// catches instrument noise, not a hard effort from a fit rider.
+	// The ceiling catches instrument noise, not a fit rider's hard effort just past the prediction.
 	justAbove := ObservedMaxHR{Bpm: 195, RiddenAt: ride}
 	if !justAbove.plausible(&year) {
 		t.Error("195 bpm at 36 (107% of predicted) was rejected — that's a plausible hard effort")
 	}
 
-	// No birth year means no age-predicted ceiling either, but instrument
-	// noise is still instrument noise — the absolute floor still applies.
+	// Without a birth year there is no age-predicted ceiling, but the absolute one still catches noise.
 	implausibleAnyway := ObservedMaxHR{Bpm: 245, RiddenAt: ride}
 	if implausibleAnyway.plausible(nil) {
 		t.Error("245 bpm with no birth year was accepted — no recorded human max approaches this")
