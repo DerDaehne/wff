@@ -9,7 +9,7 @@ import (
 // The SPA fallback must not swallow missing build assets: a 200 text/html for
 // a missing .js turns into a confusing MIME-type error in the browser instead
 // of an obvious 404 (#580).
-func TestHandlerFallback(t *testing.T) {
+func TestHandlerFallsBackToIndexExceptForMissingAssets(t *testing.T) {
 	h := Handler()
 
 	for _, tc := range []struct {
