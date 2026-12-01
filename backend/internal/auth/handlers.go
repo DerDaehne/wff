@@ -364,8 +364,8 @@ func writeJSON(w http.ResponseWriter, v any) {
 
 func setCeremonyCookie(w http.ResponseWriter, id string) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     ceremonyCookieName,
-		Value:    id,
+		Name:  ceremonyCookieName,
+		Value: id,
 		// Covers /auth (invite/login ceremonies) and /api (an existing user
 		// adding a passkey) — a single short-lived (5 min), single-use
 		// (ceremonyStore.take()) cookie shared by all three flows.
