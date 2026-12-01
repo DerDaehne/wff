@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// The SPA fallback must not swallow missing build assets: a 200 text/html for
-// a missing .js turns into a confusing MIME-type error in the browser instead
-// of an obvious 404 (#580).
 func TestHandlerFallsBackToIndexExceptForMissingAssets(t *testing.T) {
 	h := Handler()
 
@@ -16,8 +13,8 @@ func TestHandlerFallsBackToIndexExceptForMissingAssets(t *testing.T) {
 		path string
 		want int
 	}{
-		{"/rides/1", http.StatusOK},                      // client-side route → index.html
-		{"/", http.StatusOK},                             //
+		{"/rides/1", http.StatusOK}, // client-side route → index.html
+		{"/", http.StatusOK},
 		{"/_app/immutable/gone.js", http.StatusNotFound}, // missing asset → 404
 	} {
 		rec := httptest.NewRecorder()

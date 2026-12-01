@@ -1,11 +1,4 @@
-// Package webui serves the SvelteKit frontend's static build, embedded into
-// the backend binary so a single process (and container) serves both the
-// API and the PWA — no separate nginx/static-file service (#573).
-//
-// dist/ is a git-tracked placeholder by default (see dist/index.html); the
-// real build output is copied over it before compiling, either by
-// `nix build .#backend` (see flake.nix) or manually via
-// `cp -r ../frontend/build/* internal/webui/dist/` for local testing.
+// Package webui serves the frontend build embedded in the binary, so one process serves both API and PWA.
 package webui
 
 import (
@@ -16,11 +9,9 @@ import (
 )
 
 //go:embed all:dist
-var distFS embed.FS
+var distFS embed.FS // a placeholder unless the frontend build is copied into dist first (nix build .#backend does)
 
-// Handler serves the embedded static build, falling back to index.html for
-// any path that isn't a real file — the SPA's own client-side router
-// resolves those (see adapter-static's fallback in the frontend).
+// Handler serves the embedded build and answers index.html for other paths, which the SPA router resolves.
 func Handler() http.Handler {
 	sub, err := fs.Sub(distFS, "dist")
 	if err != nil {
@@ -37,10 +28,7 @@ func Handler() http.Handler {
 			path = "."
 		}
 		if info, err := fs.Stat(sub, path); err != nil || info.IsDir() {
-			// A missing build asset is a bug, not a client-side route. Serving
-			// index.html for it hands the browser HTML where it expects JS and
-			// produces a misleading "non-JavaScript MIME type" error instead of
-			// a plain 404 (cost two rounds of misdiagnosis in #580).
+			// A missing build asset gets a 404: index.html in its place shows up as a misleading MIME-type error.
 			if strings.HasPrefix(path, "_app/") {
 				http.NotFound(w, r)
 				return
