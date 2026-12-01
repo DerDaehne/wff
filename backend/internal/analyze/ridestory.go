@@ -7,39 +7,21 @@ import (
 	"time"
 )
 
-// Story is a single ride told in plain language, for riders without training
-// science background (#600/#601): every statement leads with what it MEANS,
-// and carries the technical value only as a small secondary label.
-//
-// This lives in the backend, not the frontend, so that the wording and the
-// thresholds behind it have exactly one home — the same place that already
-// computes IF/TSS (see arch-wff-analyze) and the training-load insights.
+// Story tells a ride in plain language, meaning first; wording and thresholds live here, in one place.
 type Story struct {
-	// Title is what kind of ride this was ("Zügige Tempofahrt") — the meaning,
-	// not the rubric.
+	// Title names the kind of ride ("Zügige Tempofahrt"): the meaning, not the rubric.
 	Title    string `json:"title"`
 	Subtitle string `json:"subtitle"`
-	// Stats are the two or three figures that lead the page. Pre-formatted
-	// here so the frontend never re-implements German number formatting, and
-	// split into value/unit so it can typeset the number large and the unit
-	// small (#607).
+	// Stats lead the page, pre-formatted in German and split so the number sets large, the unit small.
 	Stats []Stat `json:"stats"`
-	// DetailStats is every headline-style figure this ride has data for, in a
-	// fixed order — the data-dense ride-detail grid, unlike Stats above,
-	// doesn't curate down to 2-3 (nil on the dashboard story, which has no
-	// single ride to detail).
+	// DetailStats is every figure the ride has data for, in a fixed order; nil on the dashboard story.
 	DetailStats []Stat `json:"detail_stats,omitempty"`
-	// Gauge is the one bar this view shows: ride intensity on a ride,
-	// training level on the dashboard. Nil when there is nothing to show one
-	// for.
+	// Gauge is intensity on a ride, training level on the dashboard; nil when there is nothing to show.
 	Gauge      *Gauge      `json:"gauge,omitempty"`
 	Statements []Statement `json:"statements"`
-	// Zones is the ride's time per heart-rate band, for the bar that shows how
-	// the effort was actually spread (#621). Absent on the dashboard story and
-	// on rides without a threshold heart rate.
+	// Zones is nil on the dashboard and without a threshold heart rate.
 	Zones *ZoneDistribution `json:"zones,omitempty"`
-	// Indoor is a ride on a trainer (#1954): no route, no speed, so the page
-	// shows no map and leads with time, heart rate and load.
+	// Indoor: a trainer ride has no route or speed, so the page shows no map and leads with time and load.
 	Indoor bool `json:"indoor,omitempty"`
 }
 
@@ -50,121 +32,84 @@ type Stat struct {
 	Label string `json:"label"`
 }
 
-// Gauge is a percentage meant to be drawn as a bar. Percent is clamped to
-// 0..100 for the bar; Label carries the real, unclamped reading, because an
-// intensity above the hour-power threshold is exactly what a rider wants to
-// see rather than a bar pinned at full.
+// Gauge.Percent is clamped for the bar; Label keeps the real reading, since riders want to see above 100.
 type Gauge struct {
 	Percent int    `json:"percent"`
 	Label   string `json:"label"`
 	Caption string `json:"caption"`
 }
 
-// Statement is one plain-language sentence plus the number it came from.
-// Kind lets the frontend label and illustrate statements without re-deriving
-// meaning from the text: what kind of session (effort), what it did to you
-// (load), why it felt the way it did (context), how it compares
-// (comparison). The hint_* kinds say what the app CAN'T tell yet and why —
-// split by cause so the frontend can offer the right way out (a link to the
-// profile vs. "keep riding") without sniffing the German text.
+// Statement.Kind lets the frontend label it and offer the way out of a hint_* without parsing German.
 type Statement struct {
 	Text   string `json:"text"`
 	Metric string `json:"metric,omitempty"`
-	// Metrics is the number(s) behind Metric, structured so the frontend can
-	// typeset them large instead of showing the pre-formatted string (#651).
-	// Left empty for statements whose Metric is a genuine multi-part
-	// narrative (e.g. a four-way zone split) rather than one or two values —
-	// the frontend falls back to Metric text there, not to nothing.
+	// Metrics is empty when Metric is a multi-part narrative; the frontend then shows the Metric text.
 	Metrics []Stat `json:"metrics,omitempty"`
 	Kind    string `json:"kind"`
 }
 
-// RideFacts is everything RideStory reasons about. Pointers are genuinely
-// optional data (no GPS, no power meter, not enriched yet) — a nil field must
-// never turn into a made-up statement.
+// RideFacts pointers are optional data: a nil field must never turn into a made-up statement.
 type RideFacts struct {
 	DistanceMeters *float64
-	// Indoor is a ride on a trainer (#1954), see fitparse.Activity.Indoor.
+	// Indoor is a trainer ride, see fitparse.Activity.Indoor.
 	Indoor              bool
 	ElapsedSeconds      int
 	MovingSeconds       int
 	ElevationGainMeters *float64
 	IntensityFactor     *float64
 	TSS                 *float64
-	// LoadAssumed: TSS and IF came from the heart rate on an assumed threshold
-	// (#1955), not one the rider entered.
+	// LoadAssumed: TSS and IF came from the pulse on an assumed threshold, not one the rider entered.
 	LoadAssumed bool
-	// FromPower distinguishes the power path from the heart-rate estimate
-	// (#563 vs. #564) — an HR-derived number is honest about being an
-	// estimate rather than silently presented as measured intensity.
+	// FromPower is false for a pulse estimate, which must say it is one.
 	FromPower          bool
 	HeadwindMps        *float64
 	TemperatureCelsius *float64
-	// PriorTSS are the load values of this rider's earlier rides. Comparison
-	// statements stay silent below minRidesForComparison instead of calling a
-	// ride "harder than usual" when there is no usual yet.
+	// PriorTSS are earlier rides' loads; below minRidesForComparison there is no "usual" to compare with.
 	PriorTSS []float64
-	// PriorSpeedsKmh are earlier rides' average speeds — the only baseline
-	// available to a rider with neither a power meter nor a heart-rate strap.
+	// PriorSpeedsKmh are the only baseline for a rider with neither power meter nor heart-rate strap.
 	PriorSpeedsKmh []float64
-	// Course is what the route itself says (speed, terrain, wind per heading).
-	// Nil when the ride has no usable GPS. Everything derived from it works
-	// without power or heart rate — see #606.
+	// Course is nil without usable GPS; everything from it works without power or pulse.
 	Course *CourseStats
 	// StartedAt drives the subtitle. Zero time simply means no subtitle.
 	StartedAt time.Time
-	// WeightKg turns climbing speed into a relative-power estimate (#610).
-	// Nil simply means that part goes unsaid.
+	// WeightKg turns climbing speed into W/kg; nil leaves that unsaid.
 	WeightKg *float64
-	// PrimaryMetric is the figure this rider wants to lead with (#616). Empty
-	// keeps the previous order.
+	// PrimaryMetric leads the headline figures; empty keeps the default order.
 	PrimaryMetric string
-	// Endurance is how well output per heartbeat held up across the ride
-	// (#613). Nil whenever the ride was too short, too hard or too ragged for
-	// the number to describe anything.
+	// Endurance is nil when the ride was too short, hard or ragged for decoupling to mean anything.
 	Endurance *Efficiency
-	// Zones is the time spent in each heart-rate band (#621). Nil without a
-	// threshold heart rate, or when too little pulse was recorded.
+	// Zones is nil without a threshold heart rate or with too little pulse.
 	Zones *ZoneDistribution
-	// AvgHeartRate, BirthYear and Sex are what an energy estimate costs on top
-	// of the weight (#625). Any of them missing means no calorie figure.
+	// AvgHeartRate, BirthYear and Sex, with the weight, feed the calorie estimate; any missing means none.
 	AvgHeartRate *float64
 	BirthYear    *int
 	Sex          *string
-	// Milestones are the rider's best-ever distance/climbing figures from
-	// before this ride (#636) — nil fields mean nothing to compare against.
+	// Milestones are the rider's bests before this ride; nil fields mean nothing to compare against.
 	Milestones MilestoneFacts
 }
 
-// ageAtRide is the rider's age in the season the ride happened, not today. A
-// stored age would go stale; a stored birth year does not.
+// ageAtRide is the age in the ride's year, not today's.
 func (f RideFacts) ageAtRide() (int, bool) {
 	return ageAt(f.StartedAt, f.BirthYear)
 }
 
-// ageAt is the rider's age at a given moment, from their birth year rather
-// than a stored age so it never goes stale.
+// ageAt derives the age from the birth year, which unlike a stored age never goes stale.
 func ageAt(t time.Time, birthYear *int) (int, bool) {
 	if birthYear == nil || *birthYear <= 0 || t.IsZero() {
 		return 0, false
 	}
 	age := t.Year() - *birthYear
-	// A plausibility window, not a judgement: it catches a typo like 1900 or a
-	// year in the future, both of which would produce a confident wrong number.
+	// A plausibility window catching typos like 1900 or a future year, not a judgement.
 	if age < 10 || age > 100 {
 		return 0, false
 	}
 	return age, true
 }
 
-// minRidesForComparison — with fewer earlier rides than this, "compared to
-// your recent rides" is noise, not information.
+// minRidesForComparison: with fewer earlier rides, "compared to your recent rides" is noise.
 const minRidesForComparison = 3
 
-// distanceMeters is the ride's length: the device's own figure when it recorded
-// one, the GPS track only as a fallback. The device value comes from a wheel
-// sensor where present and survives GPS dropouts, so it is the number the rider
-// also sees on the head unit.
+// distanceMeters prefers the device's figure (wheel sensor, survives GPS dropouts) over the GPS track.
 func (f RideFacts) distanceMeters() float64 {
 	if f.DistanceMeters != nil && *f.DistanceMeters > 0 {
 		return *f.DistanceMeters
@@ -187,8 +132,7 @@ func (f RideFacts) avgSpeedKmh() float64 {
 	return f.distanceMeters() / float64(seconds) * 3.6
 }
 
-// metersPerKm is how much climbing there was per kilometre — the number that
-// separates "flat" from "hilly" independently of ride length.
+// metersPerKm separates flat from hilly independently of the ride's length.
 func (f RideFacts) metersPerKm() float64 {
 	km := f.distanceMeters() / 1000
 	gain := f.climbingMeters()
@@ -209,11 +153,7 @@ func (f RideFacts) climbingMeters() float64 {
 	return 0
 }
 
-// RideStory turns one ride's numbers into plain-language statements.
-//
-// Hints ("set your FTP", "not enough rides to compare yet") are collected and
-// appended last no matter where they arise: a rider opening a ride wants to read
-// what IS known first, not an apology for what isn't.
+// RideStory puts hints last: a rider wants to read what is known before what isn't.
 func RideStory(f RideFacts) Story {
 	story := Story{
 		Title:       rideTitle(f),
@@ -256,11 +196,7 @@ func rideStatements(f RideFacts) []Statement {
 	add(loadStatement(f))
 	add(paceStatement(f))
 	add(climbStatement(f))
-	// Decoupling compares the two halves of a steady ride. On the power side an
-	// interval session is caught by NP/avg, but a pulse-only ride has no such
-	// figure — so the zone split is what disqualifies it here, or the drift
-	// between two halves that were different workouts gets reported as a
-	// verdict on endurance (#630).
+	// Without power, only the zone split catches an interval ride, whose drift would read as a verdict.
 	if f.Endurance != nil && !f.isMixed() {
 		out = append(out, efficiencyStatement(*f.Endurance))
 	}
@@ -276,12 +212,7 @@ func rideStatements(f RideFacts) []Statement {
 	return out
 }
 
-// sessionKind names the type of session from intensity alone. Bands follow
-// the established IF zones (Coggan): below ~0.6 recovery, 0.6–0.75 endurance,
-// 0.75–0.85 tempo, 0.85–0.95 threshold, above that race/VO2max territory.
-// effortBands are the five ways a ride gets described, easiest first: what to
-// call it, and the sentence that explains it. One list, because a ride's title
-// and its effort card must never disagree.
+// effortBands name and explain a ride, easiest first; one list, so the title and effort card agree.
 var effortBands = []struct{ session, text string }{
 	{"Erholungsfahrt", "Das war locker — ein Tempo, das du sehr lange durchhalten könntest."},
 	{"Grundlagenfahrt", "Ein gleichmäßiges, gut haltbares Tempo — die Intensität, in der Ausdauer aufgebaut wird."},
@@ -290,15 +221,10 @@ var effortBands = []struct{ session, text string }{
 	{"sehr harte Einheit", "Sehr hart — Wettkampf- oder Intervalltempo, das sich nicht lange durchhalten lässt."},
 }
 
-// powerEffortEdges are the band edges for an intensity read off power.
+// powerEffortEdges are Coggan's IF bands: recovery, endurance, tempo, threshold, VO2max.
 var powerEffortEdges = []float64{0.60, 0.75, 0.85, 0.95}
 
-// effortBandFor picks the band, and the scale decides how (#630). An easy hour
-// is IF 0.65 on power but 0.88 on pulse — a resting heart already beats at
-// roughly 40 % of threshold, so the pulse scale is compressed into its top
-// half. Reading pulse off the power edges called every base ride hard. The
-// pulse side uses the zone table so the ride's headline and its zone chart
-// cannot contradict each other.
+// effortBandFor reads pulse off the zone table: its scale is compressed, IF 0.88 is an easy hour.
 func effortBandFor(intensityFactor float64, fromPower bool) int {
 	if !fromPower {
 		return zoneForRatio(intensityFactor)
@@ -312,9 +238,7 @@ func effortBandFor(intensityFactor float64, fromPower bool) int {
 	return band
 }
 
-// isMixed reports a ride that spent a real part of itself above threshold. Its
-// average falls in a band that describes neither the hard part nor the easy
-// one, so naming that band would be precise about the wrong thing.
+// isMixed: a real part above threshold, so the average band describes neither the hard nor the easy part.
 func (f RideFacts) isMixed() bool {
 	if f.Zones == nil {
 		return false
@@ -334,14 +258,12 @@ func sessionKind(f RideFacts) string {
 }
 
 func rideTitle(f RideFacts) string {
-	// A ride on a trainer (#1957) went nowhere: without an intensity to name
-	// it by, it is a trainer session, not an outing.
+	// Without an intensity, a ride that went nowhere is a trainer session, not an outing.
 	if f.IntensityFactor == nil && f.Indoor {
 		return "Trainer-Einheit"
 	}
 	kind := sessionKind(f)
-	// Without an intensity factor the generic "Ausfahrt" is all the metrics
-	// allow — but the profile still says something worth putting in the title.
+	// Without an intensity the profile is still worth a word in the title.
 	if f.IntensityFactor == nil && f.metersPerKm() >= 10 {
 		kind = "hügelige Ausfahrt"
 	}
@@ -355,8 +277,7 @@ var germanMonths = [...]string{
 	"Juli", "August", "September", "Oktober", "November", "Dezember",
 }
 
-// germanDate spells the ride's date out. Go's time package has no locales, and
-// pulling in a localisation library to render one line would be absurd.
+// germanDate spells the date out by hand: Go has no locales, and a library for one line would be absurd.
 func germanDate(t time.Time) string {
 	if t.IsZero() {
 		return ""
@@ -367,39 +288,29 @@ func germanDate(t time.Time) string {
 		local.Hour(), local.Minute())
 }
 
-// PrimaryMetric names the figure a rider wants to see first (#616). The
-// values are the API contract; an unknown or empty one simply falls back to
-// the default order.
+// PrimaryMetric values are API contract; an unknown or empty one falls back to the default order.
 const (
 	MetricDistance  = "distance"
 	MetricSpeed     = "speed"
 	MetricDuration  = "duration"
 	MetricElevation = "elevation"
 	MetricLoad      = "load"
-	// The four below are never a PrimaryMetric choice (defaultMetricOrder is
-	// unchanged) — they only key detailStatsMap for the ride-detail grid.
+	// Never a PrimaryMetric choice: these only key detailStatsMap for the ride-detail grid.
 	MetricHeartRate = "heart_rate"
 	MetricIntensity = "intensity"
 	MetricDrift     = "drift"
 	MetricHeadwind  = "headwind"
 )
 
-// defaultMetricOrder is what the page showed before anyone could choose:
-// distance first because it is the figure every rider quotes.
+// defaultMetricOrder leads with distance, the figure every rider quotes.
 var defaultMetricOrder = []string{
 	MetricDistance, MetricDuration, MetricElevation, MetricSpeed, MetricLoad,
 }
 
-// headlineStatsLimit — three figures fit the hero on a phone without the block
-// eating the screen; a fourth would wrap to its own row.
+// headlineStatsLimit: a fourth figure would wrap to its own row on a phone.
 const headlineStatsLimit = 3
 
-// headlineStats are the figures that lead the page, the rider's preferred one
-// first.
-//
-// A metric that this particular ride has no value for (no climbing recorded,
-// no training load without FTP) is skipped rather than shown empty, so the
-// next one moves up — a preference must not turn into a gap.
+// headlineStats skips figures the ride lacks, so the next one moves up: a preference must not leave a gap.
 func headlineStats(f RideFacts) []Stat {
 	available := detailStatsMap(f)
 
@@ -420,12 +331,7 @@ func headlineStats(f RideFacts) []Stat {
 	return stats
 }
 
-// detailStatsMap computes every headline-style figure this ride has data
-// for, keyed by metric name. headlineStats above curates a PrimaryMetric-led
-// 2-3 of these for the narrative hero; detailStats below returns all of them,
-// in a fixed order, for the data-dense ride-detail grid (the Nocturne reskin,
-// 2026-08-30) — nil/unavailable figures are simply absent, never a
-// placeholder, same rule as everywhere else in this file.
+// detailStatsMap holds every figure the ride has data for, keyed by metric; missing ones are absent.
 func detailStatsMap(f RideFacts) map[string]Stat {
 	available := map[string]Stat{}
 	for metric, stat := range detailStatFuncs {
@@ -498,8 +404,7 @@ func detailIntensityStat(f RideFacts) (Stat, bool) {
 	return Stat{Value: decimal(*f.IntensityFactor, 2), Label: "Intensität (IF)"}, true
 }
 
-// Same guard efficiencyStatement's call site uses: decoupling only means
-// something on a steady ride, not an interval session (#630).
+// detailDriftStat uses rideStatements' guard: decoupling only means something on a steady ride.
 func detailDriftStat(f RideFacts) (Stat, bool) {
 	if f.Endurance == nil || f.isMixed() {
 		return Stat{}, false
@@ -517,8 +422,7 @@ func detailHeadwindStat(f RideFacts) (Stat, bool) {
 	}, true
 }
 
-// detailStats is detailStatsMap flattened into the fixed order the
-// data-dense ride-detail grid displays it in.
+// detailStats orders detailStatsMap for the ride-detail grid.
 func detailStats(f RideFacts) []Stat {
 	available := detailStatsMap(f)
 	order := []string{
@@ -534,10 +438,7 @@ func detailStats(f RideFacts) []Stat {
 	return stats
 }
 
-// intensityGauge expresses the intensity factor as a percentage bar. 100 % is
-// the effort a rider can just about hold for an hour, which makes it the
-// natural full mark — harder rides go above it, so the bar clamps while the
-// label keeps the true number.
+// intensityGauge: 100 % is the effort held for an hour, so harder rides go above it and the bar clamps.
 func intensityGauge(f RideFacts) *Gauge {
 	if f.IntensityFactor == nil {
 		return nil
@@ -547,10 +448,7 @@ func intensityGauge(f RideFacts) *Gauge {
 	label := fmt.Sprintf("%d %% Intensität", percent)
 	if !f.FromPower {
 		caption = "aus deinem Puls geschätzt"
-		// Naming it plain "Intensität" invited the power reading, where 88 %
-		// means nearly flat out. On the pulse scale it means 88 % of threshold
-		// pulse, and a resting heart is already at roughly 40 % — so the label
-		// says which scale the number is on (#630).
+		// On pulse, 88 % is an easy ride, not nearly flat out as on power, so the label names the scale.
 		label = fmt.Sprintf("%d %% deines Schwellenpulses", percent)
 	}
 	return &Gauge{
@@ -571,8 +469,7 @@ func effortStatement(f RideFacts) (Statement, bool) {
 
 	text := effortBands[effortBandFor(*f.IntensityFactor, f.FromPower)].text
 	if f.isMixed() {
-		// "Ein gleichmäßiges Tempo" is the one thing an interval session was
-		// not. The zone card right below carries the actual split.
+		// An interval ride was anything but steady; the zone card below carries the split.
 		text = "Wechselhaft: ein Teil der Fahrt lag klar über deiner Schwelle, der Rest deutlich " +
 			"darunter. Der Schnitt liegt dazwischen und beschreibt keins von beidem."
 	}
@@ -589,10 +486,7 @@ func effortStatement(f RideFacts) (Statement, bool) {
 	}, true
 }
 
-// loadStatement translates TSS into recovery language. Bands are the widely
-// used single-ride TSS guidance: up to ~50 low, to ~100 medium (recovered by
-// the next day), to ~200 high (residual fatigue the day after), above that
-// very high (two days or more).
+// loadStatement uses the usual single-ride TSS bands: under 50 low, 100 medium, 200 high, then very high.
 func loadStatement(f RideFacts) (Statement, bool) {
 	if f.TSS == nil {
 		return Statement{}, false
@@ -619,13 +513,7 @@ func loadStatement(f RideFacts) (Statement, bool) {
 	}, true
 }
 
-// paceStatement is the one effort reading available to a bike with no power
-// meter and no heart-rate strap: how fast, put in relation to how hilly.
-//
-// It must not be dressed up as a fitness verdict. Speed depends on wind,
-// gradient, surface and the bike itself, so when it's the ONLY signal there is
-// (no FTP/LTHR, hence no intensity factor) the sentence says so itself rather
-// than letting the rider over-read it.
+// paceStatement is the only effort reading without sensors, so it says itself that speed is no verdict.
 func paceStatement(f RideFacts) (Statement, bool) {
 	speed := f.avgSpeedKmh()
 	if speed <= 0 {
@@ -656,7 +544,7 @@ func paceStatement(f RideFacts) (Statement, bool) {
 	return Statement{Text: text, Metric: metric, Metrics: metrics, Kind: "pace"}, true
 }
 
-// paceComparedToRecentRides is the sentence that places speed against the median of earlier rides, if any.
+// paceComparedToRecentRides places speed against the median of earlier rides, if there are enough.
 func paceComparedToRecentRides(speed float64, priorSpeedsKmh []float64) string {
 	if len(priorSpeedsKmh) < minRidesForComparison {
 		return ""
@@ -672,14 +560,7 @@ func paceComparedToRecentRides(speed float64, priorSpeedsKmh []float64) string {
 	return ""
 }
 
-// climbStatement reports the ride's best ascent in climbing speed (VAM) —
-// vertical metres per hour. It needs nothing but elevation and time, which
-// makes it the one hard performance number available to a rider with no power
-// meter and no heart-rate strap, and it is comparable across rides and riders.
-//
-// With a body weight on file it also gives relative power via Ferrari's
-// approximation. That is explicitly a rough conversion, and the text says so —
-// presenting it as measured watts would be a lie dressed as precision.
+// climbStatement's W/kg is Ferrari's rough conversion, and the text says so: measured it is not.
 func climbStatement(f RideFacts) (Statement, bool) {
 	if f.Course == nil || f.Course.BestClimb == nil {
 		return Statement{}, false
@@ -693,9 +574,7 @@ func climbStatement(f RideFacts) (Statement, bool) {
 		decimal(c.DistanceMeters/1000, 1), decimal(c.GradePct, 1), int(c.VAM+0.5))
 
 	metric := fmt.Sprintf("%d hm/h · %d Höhenmeter · %s", int(c.VAM+0.5), int(c.GainMeters+0.5), duration(int(c.Seconds)))
-	// The sentence above already names distance, grade and duration — giving
-	// them their own tiles too means the bottom sheet shows the climb as
-	// numbers a rider can scan, not just prose they have to re-read (#651).
+	// Tiles too, so a rider can scan the climb instead of re-reading the sentence.
 	climbValue, climbUnit := durationParts(int(c.Seconds))
 	metrics := []Stat{
 		{Value: decimal(c.DistanceMeters/1000, 1), Unit: "km", Label: "Distanz"},
@@ -717,9 +596,7 @@ func climbStatement(f RideFacts) (Statement, bool) {
 	return Statement{Text: text, Metric: metric, Metrics: metrics, Kind: "climb"}, true
 }
 
-// contextStatements explain why a ride felt harder or easier than the bare
-// numbers suggest. Only clearly noticeable conditions get a sentence —
-// mentioning 0.2 m/s of wind would be noise.
+// contextStatements mention only clearly noticeable conditions: 0.2 m/s of wind would be noise.
 func contextStatements(f RideFacts) []Statement {
 	var out []Statement
 	for _, context := range []func(RideFacts) (Statement, bool){
@@ -733,8 +610,7 @@ func contextStatements(f RideFacts) []Statement {
 }
 
 func windContextStatement(f RideFacts) (Statement, bool) {
-	// Per-heading wind beats the stored hourly average whenever GPS allows it:
-	// the average cancels itself out on an out-and-back (see Course).
+	// Per-heading wind beats the hourly average, which cancels itself out on an out-and-back (see Course).
 	if c := f.Course; c != nil && c.HasWind {
 		return windShareStatement(*c), true
 	}
@@ -831,9 +707,7 @@ func comparisonStatement(f RideFacts) (Statement, bool) {
 	}, true
 }
 
-// windShareStatement reports how much of the DISTANCE was ridden into the
-// wind. That is the number a rider recognises from the ride; an hourly average
-// headwind of "0.1 m/s" for an out-and-back is technically true and useless.
+// windShareStatement reports the distance ridden into the wind: an out-and-back's mean headwind is ~0.
 func windShareStatement(c CourseStats) Statement {
 	head, tail := int(c.HeadwindShare*100+0.5), int(c.TailwindShare*100+0.5)
 
@@ -860,9 +734,6 @@ func windShareStatement(c CourseStats) Statement {
 		Text: text,
 		Metric: fmt.Sprintf("⌀ %s m/s Wind aus %s · %d %% gegen, %d %% mit",
 			decimal(c.MeanWindSpeedMps, 1), compassName(c.WindFromDeg), head, tail),
-		// This was the one context statement still falling back to the raw
-		// Metric string in the bottom sheet instead of typeset tiles — the
-		// numbers were already computed, just never split out (#651).
 		Metrics: []Stat{
 			{Value: decimal(c.MeanWindSpeedMps, 1), Unit: "m/s", Label: "⌀ Wind aus " + compassName(c.WindFromDeg)},
 			{Value: fmt.Sprintf("%d", head), Unit: "%", Label: "Gegenwind"},
@@ -872,8 +743,6 @@ func windShareStatement(c CourseStats) Statement {
 	}
 }
 
-// terrainStatement describes the profile in terms a rider feels: how much of
-// the way went up, and how steep the hardest sustained stretch was.
 func terrainStatement(c CourseStats, metersPerKm float64) Statement {
 	share := int(c.ClimbDistanceShare*100 + 0.5)
 
@@ -904,9 +773,7 @@ func windLabel(headwindMps float64) string {
 	return "Gegenwind"
 }
 
-// medianOf returns 0 for an empty input rather than panicking — callers guard
-// on their own minimum sample counts, and a "no data" median of 0 is what
-// every one of them treats as "don't make a claim".
+// medianOf is 0 for no values, which every caller reads as "make no claim".
 func medianOf(values []float64) float64 {
 	if len(values) == 0 {
 		return 0
@@ -927,9 +794,7 @@ func absf(v float64) float64 {
 	return v
 }
 
-// decimal formats with a German decimal comma — these strings go straight
-// into the UI, so formatting them at the source avoids every caller
-// re-implementing it.
+// decimal uses the German decimal comma: these strings go straight into the UI.
 func decimal(v float64, digits int) string {
 	return strings.Replace(fmt.Sprintf("%.*f", digits, v), ".", ",", 1)
 }
@@ -939,8 +804,7 @@ func duration(seconds int) string {
 	return value + " " + unit
 }
 
-// durationParts splits the duration so the number can be typeset large and the
-// unit small, like every other headline figure.
+// durationParts splits number and unit so the number can be typeset large.
 func durationParts(seconds int) (value, unit string) {
 	h, m := seconds/3600, (seconds%3600)/60
 	if h > 0 {
@@ -949,9 +813,7 @@ func durationParts(seconds int) (value, unit string) {
 	return fmt.Sprintf("%d", m), "min"
 }
 
-// AssumedThresholdStatement says that a load rests on the stand-in threshold
-// (#1955): what it was taken from, and how to make it exact. Neutral, not a
-// warning: the number is still the best one there is.
+// AssumedThresholdStatement is neutral, not a warning: the assumed load is still the best figure there is.
 func AssumedThresholdStatement(whose string) Statement {
 	return Statement{
 		Text: "Die Belastung " + whose + " ist aus deinem Puls geschätzt, mit einer angenommenen " +

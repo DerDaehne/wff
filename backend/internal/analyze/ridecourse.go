@@ -7,9 +7,7 @@ import (
 	"github.com/DerDaehne/wff/internal/enrich"
 )
 
-// CourseSample is one GPS/speed/elevation reading, as much of it as the device
-// recorded. Course tolerates gaps: samples without a position are skipped for
-// geometry, samples without elevation are skipped for grade.
+// CourseSample is one reading; samples without a position or elevation are skipped for geometry or grade.
 type CourseSample struct {
 	Time           time.Time
 	Lat, Lon       *float64
@@ -17,24 +15,15 @@ type CourseSample struct {
 	SpeedMps       *float64
 }
 
-// WindBucket is the stored weather for one UTC hour of the ride (table
-// `enrichment`). Only the raw wind vector is needed here — the headwind column
-// written by internal/enrich is a per-hour projection and is deliberately NOT
-// reused, see Course.
+// WindBucket is one UTC hour's stored wind vector; enrich's per-hour headwind is not reused, see Course.
 type WindBucket struct {
 	Hour         time.Time
 	SpeedMps     *float64
 	DirectionDeg *float64
 }
 
-// CourseStats is what the route itself says about a ride, with no power meter
-// and no heart-rate strap involved: how fast, how hilly, and how the wind sat
-// relative to the direction actually travelled.
 type CourseStats struct {
-	// DistanceMeters is what the GPS track measures. It is NOT authoritative
-	// for what to show the rider — the device's own `activities.distance_meters`
-	// is (wheel sensor, and present even where GPS dropped out). This value
-	// exists so the shares below have a denominator and as a fallback.
+	// DistanceMeters is the GPS track's: the shares' denominator and a fallback, not the distance shown.
 	DistanceMeters float64
 
 	ElevationGainMeters float64
@@ -42,28 +31,20 @@ type CourseStats struct {
 	SteepestGradePct    float64 // steepest sustained stretch, not a single spike
 	HasTerrain          bool
 
-	// BestClimb is the ride's most significant continuous ascent. Present only
-	// when the ride actually contains one worth talking about.
+	// BestClimb is nil unless the ride has a climb worth naming.
 	BestClimb *Climb
 
 	HeadwindShare  float64 // shares of DISTANCE, not of time or of samples
 	TailwindShare  float64
 	CrosswindShare float64
-	// HeadwindOnClimbShare is the share of *climbing* distance ridden into the
-	// wind — the combination riders feel most.
+	// HeadwindOnClimbShare is the share of climbing distance ridden into the wind, the hardest combination.
 	HeadwindOnClimbShare float64
 	MeanWindSpeedMps     float64
 	WindFromDeg          float64
 	HasWind              bool
 }
 
-// Climb is one continuous ascent, described the way a rider talks about it:
-// how long, how steep, and how fast they got up it.
-//
-// VAM (Velocità Ascensionale Media, vertical metres per hour) is the most
-// useful number WFF can give a rider with no sensors at all — it needs only
-// elevation and time, and it is directly comparable between rides and between
-// riders.
+// Climb is one continuous ascent; its VAM needs only elevation and time and compares across rides and riders.
 type Climb struct {
 	DistanceMeters float64
 	GainMeters     float64
@@ -72,15 +53,7 @@ type Climb struct {
 	VAM            float64 // vertical metres per hour
 }
 
-// RelativePowerWkg applies Ferrari's approximation, the standard back-of-the-
-// envelope conversion from climbing speed to relative power:
-//
-//	W/kg ≈ VAM / (200 + 10 × grade%)
-//
-// It deliberately ignores bike weight, rolling resistance and air drag, which
-// is why it only holds on real climbs: below about 5 % gradient air resistance
-// dominates and the number becomes meaningless. Returns false there rather
-// than a figure that looks precise and isn't.
+// RelativePowerWkg is Ferrari's W/kg ≈ VAM / (200 + 10 × grade%); false below minGradeForPowerEstimate.
 func (c Climb) RelativePowerWkg() (float64, bool) {
 	if c.GradePct < minGradeForPowerEstimate || c.VAM <= 0 {
 		return 0, false
@@ -89,47 +62,29 @@ func (c Climb) RelativePowerWkg() (float64, bool) {
 }
 
 const (
-	// minClimbMeters / minClimbGainMeters: below this it is a rise in the road,
-	// not a climb worth reporting as "your best ascent".
+	// Below these a rise in the road is no climb worth reporting.
 	minClimbMeters     = 500
 	minClimbGainMeters = 30
-	// minGradeForPowerEstimate — Ferrari's formula assumes gravity dominates.
-	// Below ~5 % air resistance does, and the estimate stops meaning anything.
+	// minGradeForPowerEstimate: Ferrari assumes gravity dominates; below ~5 % air resistance does.
 	minGradeForPowerEstimate = 5.0
 
-	// gradeWindowMeters smooths elevation before any grade is derived. Raw
-	// consecutive samples give absurd gradients (a 1 m barometric wobble over a
-	// 3 m step is 30 %), so grade is only ever computed over a window.
+	// gradeWindowMeters smooths elevation: a 1 m barometric wobble over a 3 m step would read as 30 %.
 	gradeWindowMeters = 100
-	// sustainedClimbMeters is how long a stretch must be to count as "the
-	// steepest ramp" rather than a momentary kick.
+	// sustainedClimbMeters: shorter stretches are a momentary kick, not the steepest ramp.
 	sustainedClimbMeters = 200
-	// climbGradePct is where "uphill" starts. Below this it's undulating road,
-	// not a climb.
+	// climbGradePct is where uphill starts; below it the road just undulates.
 	climbGradePct = 1.5
-	// noticeableWindMps — below this the wind direction is noise, and calling a
-	// ride "into the wind" would be dishonest.
+	// noticeableWindMps: below it the wind direction is noise, and "into the wind" would be dishonest.
 	noticeableWindMps = 1.5
-	// headwindCos: a segment counts as into/with the wind when the projection
-	// is at least half the wind's strength, i.e. within 60° of head-on.
+	// headwindCos: into or with the wind within 60° of head-on, a projection of at least half its strength.
 	headwindCos = 0.5
 )
 
-// Course derives route statistics from raw samples plus the stored hourly wind
-// vectors.
-//
-// The wind part is the point of this function: internal/enrich projects wind
-// onto the average heading of a whole hour, so an out-and-back ride averages
-// to roughly no wind at all even when it was a fight out and a push home.
-// Here the same stored vector is projected onto EACH segment's own heading and
-// weighted by distance, which recovers "60 % of the way into the wind".
-//
-// ponytail: O(n) over all samples on every request, no caching. A ride is a
-// few thousand samples and this is arithmetic; add a materialised column if
-// ride detail ever gets hot.
+// Course projects each hour's wind on every segment's heading: per hour, an out-and-back averages to no wind.
 func Course(samples []CourseSample, winds []WindBucket) CourseStats {
 	var stats CourseStats
 
+	// ponytail: no cache, a few thousand samples per request; materialise if ride detail ever gets hot.
 	segments := buildSegments(samples)
 	if len(segments) == 0 {
 		return stats
@@ -171,18 +126,13 @@ func meanWind(winds []WindBucket) (speedMps, fromDeg float64) {
 			continue
 		}
 		windSpeedSum += *w.SpeedMps
-		// Directions are angles: averaging 350° and 10° arithmetically
-		// gives 180°, the exact opposite. Average the unit vectors.
+		// Average unit vectors: the arithmetic mean of 350° and 10° is 180°, the exact opposite.
 		rad := *w.DirectionDeg * math.Pi / 180
 		windDirSinSum += math.Sin(rad)
 		windDirCosSum += math.Cos(rad)
 		windSampleCount++
 	}
-	// windSampleCount, not len(winds): a hemisphere's worth of buckets
-	// the weather API didn't cover (nil speed/direction) were already
-	// excluded from windSpeedSum above — dividing by the full bucket
-	// count instead of the buckets that actually contributed silently
-	// understated the average whenever enrichment was incomplete.
+	// Divide by the buckets with data, not len(winds): missing weather would understate the mean.
 	if windSampleCount == 0 {
 		return 0, 0
 	}
@@ -291,8 +241,7 @@ func segmentBetween(prev *CourseSample, s CourseSample) (seg segment, moved bool
 	}
 	meters := haversineMeters(*prev.Lat, *prev.Lon, *s.Lat, *s.Lon)
 	seconds := s.Time.Sub(prev.Time).Seconds()
-	// A gap of minutes is a stop, not riding time — counting it
-	// would drag a climb's VAM down to nothing.
+	// A gap of minutes is a stop: counted, it would drag a climb's VAM down to nothing.
 	if seconds < 0 || seconds > 60 {
 		seconds = 0
 	}
@@ -304,8 +253,7 @@ func segmentBetween(prev *CourseSample, s CourseSample) (seg segment, moved bool
 		altFrom: prev.AltitudeMeters,
 		altTo:   s.AltitudeMeters,
 	}
-	// Sub-metre steps are GPS jitter, not travel: their bearing is
-	// random and would smear the wind shares.
+	// Sub-metre steps are GPS jitter: their random bearing would smear the wind shares.
 	return seg, meters >= 1
 }
 
@@ -317,8 +265,7 @@ type gradeWindow struct {
 	intoWindMeters float64
 }
 
-// buildGradeWindows accumulates segments into ~gradeWindowMeters chunks and
-// derives one grade per chunk. Returns nothing when no elevation was recorded.
+// buildGradeWindows grades ~gradeWindowMeters chunks; none without recorded elevation.
 func buildGradeWindows(segments []segment) []gradeWindow {
 	var windows []gradeWindow
 	var open gradeWindow
@@ -357,12 +304,7 @@ func buildGradeWindows(segments []segment) []gradeWindow {
 	return windows
 }
 
-// bestClimb picks the ride's most significant continuous ascent: consecutive
-// uphill windows, scored by height gained rather than by length or steepness
-// alone — that is what a rider means by "the big climb" of a ride.
-//
-// A single flat window is allowed to sit inside a climb (a short flat bit or a
-// hairpin doesn't end it), but two in a row do.
+// bestClimb scores runs of uphill windows by height gained; one flat window inside a climb doesn't end it.
 func bestClimb(windows []gradeWindow) *Climb {
 	var best *Climb
 	var run gradeWindow
@@ -406,9 +348,7 @@ func bestClimb(windows []gradeWindow) *Climb {
 	return best
 }
 
-// steepestSustainedGrade finds the steepest stretch of at least
-// sustainedClimbMeters, so a single steep driveway doesn't get reported as the
-// ride's hardest climb.
+// steepestSustainedGrade ignores stretches under sustainedClimbMeters, so a steep driveway can't win.
 func steepestSustainedGrade(windows []gradeWindow) float64 {
 	steepest := 0.0
 	for i := range windows {
@@ -441,8 +381,7 @@ func haversineMeters(lat1, lon1, lat2, lon2 float64) float64 {
 	return 2 * earthRadius * math.Asin(math.Min(1, math.Sqrt(a)))
 }
 
-// compassName turns a meteorological wind direction into the words a rider
-// would use ("aus Westen").
+// compassName turns a wind direction into the German name of where it comes from.
 func compassName(deg float64) string {
 	names := []string{
 		"Norden", "Nordosten", "Osten", "Südosten",
