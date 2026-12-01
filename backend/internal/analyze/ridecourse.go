@@ -130,93 +130,131 @@ const (
 func Course(samples []CourseSample, winds []WindBucket) CourseStats {
 	var stats CourseStats
 
-	windByHour := map[time.Time]WindBucket{}
-	var windSpeedSum, windDirSinSum, windDirCosSum float64
-	var windSampleCount int
-	for _, w := range winds {
-		windByHour[w.Hour.UTC().Truncate(time.Hour)] = w
-		if w.SpeedMps != nil && w.DirectionDeg != nil {
-			windSpeedSum += *w.SpeedMps
-			// Directions are angles: averaging 350° and 10° arithmetically
-			// gives 180°, the exact opposite. Average the unit vectors.
-			rad := *w.DirectionDeg * math.Pi / 180
-			windDirSinSum += math.Sin(rad)
-			windDirCosSum += math.Cos(rad)
-			windSampleCount++
-		}
-	}
-
 	segments := buildSegments(samples)
 	if len(segments) == 0 {
 		return stats
 	}
-
-	var headwindDistance, tailwindDistance, crosswindDistance float64
-	var climbDistance, headwindClimbDistance float64
-	for i := range segments {
-		s := &segments[i]
+	for _, s := range segments {
 		stats.DistanceMeters += s.meters
-
-		wind, ok := windByHour[s.time.UTC().Truncate(time.Hour)]
-		if ok && wind.SpeedMps != nil && *wind.SpeedMps >= noticeableWindMps {
-			bearing := s.bearing
-			component := enrich.HeadwindComponent(&bearing, wind.DirectionDeg, wind.SpeedMps)
-			if component != nil {
-				stats.HasWind = true
-				switch cos := *component / *wind.SpeedMps; {
-				case cos >= headwindCos:
-					headwindDistance += s.meters
-					s.intoWind = true
-				case cos <= -headwindCos:
-					tailwindDistance += s.meters
-				default:
-					crosswindDistance += s.meters
-				}
-			}
-		}
 	}
 
-	if stats.DistanceMeters > 0 {
-		if stats.HasWind {
-			stats.HeadwindShare = headwindDistance / stats.DistanceMeters
-			stats.TailwindShare = tailwindDistance / stats.DistanceMeters
-			stats.CrosswindShare = crosswindDistance / stats.DistanceMeters
-			// windSampleCount, not len(winds): a hemisphere's worth of buckets
-			// the weather API didn't cover (nil speed/direction) were already
-			// excluded from windSpeedSum above — dividing by the full bucket
-			// count instead of the buckets that actually contributed silently
-			// understated the average whenever enrichment was incomplete.
-			if windSampleCount > 0 {
-				stats.MeanWindSpeedMps = windSpeedSum / float64(windSampleCount)
-				stats.WindFromDeg = math.Mod(math.Atan2(windDirSinSum, windDirCosSum)*180/math.Pi+360, 360)
-			}
-		}
+	wind := windAlongSegments(segments, windBucketsByHour(winds))
+	stats.HasWind = wind.measured
+	if stats.DistanceMeters > 0 && stats.HasWind {
+		stats.HeadwindShare = wind.headMeters / stats.DistanceMeters
+		stats.TailwindShare = wind.tailMeters / stats.DistanceMeters
+		stats.CrosswindShare = wind.crossMeters / stats.DistanceMeters
+		stats.MeanWindSpeedMps, stats.WindFromDeg = meanWind(winds)
 	}
 
 	// Terrain needs elevation, which plenty of devices don't record.
-	windows := buildGradeWindows(segments)
-	if len(windows) > 0 {
-		stats.HasTerrain = true
-		for _, w := range windows {
-			if w.gainMeters > 0 {
-				stats.ElevationGainMeters += w.gainMeters
-			}
-			if w.gradePct >= climbGradePct {
-				climbDistance += w.meters
-				headwindClimbDistance += w.intoWindMeters
-			}
-		}
-		if stats.DistanceMeters > 0 {
-			stats.ClimbDistanceShare = climbDistance / stats.DistanceMeters
-		}
-		if climbDistance > 0 {
-			stats.HeadwindOnClimbShare = headwindClimbDistance / climbDistance
-		}
-		stats.SteepestGradePct = steepestSustainedGrade(windows)
-		stats.BestClimb = bestClimb(windows)
+	if windows := buildGradeWindows(segments); len(windows) > 0 {
+		stats.addTerrain(windows)
 	}
-
 	return stats
+}
+
+func windBucketsByHour(winds []WindBucket) map[time.Time]WindBucket {
+	windByHour := map[time.Time]WindBucket{}
+	for _, w := range winds {
+		windByHour[w.Hour.UTC().Truncate(time.Hour)] = w
+	}
+	return windByHour
+}
+
+// meanWind averages the buckets that have both speed and direction; zero without any.
+func meanWind(winds []WindBucket) (speedMps, fromDeg float64) {
+	var windSpeedSum, windDirSinSum, windDirCosSum float64
+	var windSampleCount int
+	for _, w := range winds {
+		if w.SpeedMps == nil || w.DirectionDeg == nil {
+			continue
+		}
+		windSpeedSum += *w.SpeedMps
+		// Directions are angles: averaging 350° and 10° arithmetically
+		// gives 180°, the exact opposite. Average the unit vectors.
+		rad := *w.DirectionDeg * math.Pi / 180
+		windDirSinSum += math.Sin(rad)
+		windDirCosSum += math.Cos(rad)
+		windSampleCount++
+	}
+	// windSampleCount, not len(winds): a hemisphere's worth of buckets
+	// the weather API didn't cover (nil speed/direction) were already
+	// excluded from windSpeedSum above — dividing by the full bucket
+	// count instead of the buckets that actually contributed silently
+	// understated the average whenever enrichment was incomplete.
+	if windSampleCount == 0 {
+		return 0, 0
+	}
+	return windSpeedSum / float64(windSampleCount),
+		math.Mod(math.Atan2(windDirSinSum, windDirCosSum)*180/math.Pi+360, 360)
+}
+
+// windDistances is how far a ride went into, with and across a noticeable wind.
+type windDistances struct {
+	headMeters, tailMeters, crossMeters float64
+	measured                            bool
+}
+
+// windAlongSegments sorts each segment by the wind of its hour and marks the ones ridden into it.
+func windAlongSegments(segments []segment, windByHour map[time.Time]WindBucket) windDistances {
+	var d windDistances
+	for i := range segments {
+		s := &segments[i]
+		cos, ok := windAlong(*s, windByHour)
+		if !ok {
+			continue
+		}
+		d.measured = true
+		switch {
+		case cos >= headwindCos:
+			d.headMeters += s.meters
+			s.intoWind = true
+		case cos <= -headwindCos:
+			d.tailMeters += s.meters
+		default:
+			d.crossMeters += s.meters
+		}
+	}
+	return d
+}
+
+// windAlong is the cosine between the segment's heading and a noticeable wind of its hour.
+func windAlong(s segment, windByHour map[time.Time]WindBucket) (float64, bool) {
+	wind, ok := windByHour[s.time.UTC().Truncate(time.Hour)]
+	noticeable := ok && wind.SpeedMps != nil && *wind.SpeedMps >= noticeableWindMps
+	if !noticeable {
+		return 0, false
+	}
+	bearing := s.bearing
+	component := enrich.HeadwindComponent(&bearing, wind.DirectionDeg, wind.SpeedMps)
+	if component == nil {
+		return 0, false
+	}
+	return *component / *wind.SpeedMps, true
+}
+
+// addTerrain fills in climbing, steepness and the best climb from the grade windows.
+func (stats *CourseStats) addTerrain(windows []gradeWindow) {
+	stats.HasTerrain = true
+	var climbDistance, headwindClimbDistance float64
+	for _, w := range windows {
+		if w.gainMeters > 0 {
+			stats.ElevationGainMeters += w.gainMeters
+		}
+		if w.gradePct >= climbGradePct {
+			climbDistance += w.meters
+			headwindClimbDistance += w.intoWindMeters
+		}
+	}
+	if stats.DistanceMeters > 0 {
+		stats.ClimbDistanceShare = climbDistance / stats.DistanceMeters
+	}
+	if climbDistance > 0 {
+		stats.HeadwindOnClimbShare = headwindClimbDistance / climbDistance
+	}
+	stats.SteepestGradePct = steepestSustainedGrade(windows)
+	stats.BestClimb = bestClimb(windows)
 }
 
 type segment struct {
@@ -237,31 +275,38 @@ func buildSegments(samples []CourseSample) []segment {
 		if s.Lat == nil || s.Lon == nil {
 			continue
 		}
-		if prev != nil {
-			meters := haversineMeters(*prev.Lat, *prev.Lon, *s.Lat, *s.Lon)
-			// Sub-metre steps are GPS jitter, not travel: their bearing is
-			// random and would smear the wind shares.
-			if meters >= 1 {
-				seconds := s.Time.Sub(prev.Time).Seconds()
-				// A gap of minutes is a stop, not riding time — counting it
-				// would drag a climb's VAM down to nothing.
-				if seconds < 0 || seconds > 60 {
-					seconds = 0
-				}
-				segments = append(segments, segment{
-					time:    prev.Time,
-					seconds: seconds,
-					meters:  meters,
-					bearing: enrich.BearingDeg(*prev.Lat, *prev.Lon, *s.Lat, *s.Lon),
-					altFrom: prev.AltitudeMeters,
-					altTo:   s.AltitudeMeters,
-				})
-			}
+		if seg, moved := segmentBetween(prev, s); moved {
+			segments = append(segments, seg)
 		}
 		sample := s
 		prev = &sample
 	}
 	return segments
+}
+
+// segmentBetween is the step from prev to s; moved is false without a prev or for GPS jitter.
+func segmentBetween(prev *CourseSample, s CourseSample) (seg segment, moved bool) {
+	if prev == nil {
+		return segment{}, false
+	}
+	meters := haversineMeters(*prev.Lat, *prev.Lon, *s.Lat, *s.Lon)
+	seconds := s.Time.Sub(prev.Time).Seconds()
+	// A gap of minutes is a stop, not riding time — counting it
+	// would drag a climb's VAM down to nothing.
+	if seconds < 0 || seconds > 60 {
+		seconds = 0
+	}
+	seg = segment{
+		time:    prev.Time,
+		seconds: seconds,
+		meters:  meters,
+		bearing: enrich.BearingDeg(*prev.Lat, *prev.Lon, *s.Lat, *s.Lon),
+		altFrom: prev.AltitudeMeters,
+		altTo:   s.AltitudeMeters,
+	}
+	// Sub-metre steps are GPS jitter, not travel: their bearing is
+	// random and would smear the wind shares.
+	return seg, meters >= 1
 }
 
 type gradeWindow struct {
@@ -367,19 +412,24 @@ func bestClimb(windows []gradeWindow) *Climb {
 func steepestSustainedGrade(windows []gradeWindow) float64 {
 	steepest := 0.0
 	for i := range windows {
-		var meters, gain float64
-		for j := i; j < len(windows); j++ {
-			meters += windows[j].meters
-			gain += windows[j].gainMeters
-			if meters >= sustainedClimbMeters {
-				if grade := gain / meters * 100; grade > steepest {
-					steepest = grade
-				}
-				break
-			}
+		if grade, ok := sustainedGradeFrom(windows[i:]); ok && grade > steepest {
+			steepest = grade
 		}
 	}
 	return steepest
+}
+
+// sustainedGradeFrom is the grade of the first sustainedClimbMeters from the first window on.
+func sustainedGradeFrom(windows []gradeWindow) (float64, bool) {
+	var meters, gain float64
+	for _, w := range windows {
+		meters += w.meters
+		gain += w.gainMeters
+		if meters >= sustainedClimbMeters {
+			return gain / meters * 100, true
+		}
+	}
+	return 0, false
 }
 
 func haversineMeters(lat1, lon1, lat2, lon2 float64) float64 {
