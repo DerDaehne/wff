@@ -94,3 +94,11 @@ func assertCeremonyCookie(t *testing.T, resp *http.Response) {
 	}
 	t.Fatalf("response sets no wff_ceremony cookie: %v", resp.Header.Values("Set-Cookie"))
 }
+
+func TestLoginFinishWithoutCeremonyIsRejected(t *testing.T) {
+	s := startAuthServer(t)
+	body := mustPostBody(t, &http.Client{}, s.url+"/auth/login/finish", `{}`, http.StatusBadRequest)
+	if body != "missing or expired ceremony\n" {
+		t.Fatalf("body = %q, want %q", body, "missing or expired ceremony\n")
+	}
+}

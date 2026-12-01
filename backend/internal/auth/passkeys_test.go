@@ -124,3 +124,12 @@ func signIn(t *testing.T, s *authServer, client *http.Client, username string, a
 	assertion := virtualwebauthn.CreateAssertionResponse(s.rp, authenticator, credential, *options)
 	mustPost(t, client, s.url+"/auth/login/finish", assertion, http.StatusOK)
 }
+
+func TestAddPasskeyFinishWithoutCeremonyIsRejected(t *testing.T) {
+	s := startAuthServer(t)
+	rider := s.register(t, uniqueName("rider-a"), "Rider A")
+	body := mustPostBody(t, rider.client, s.url+"/api/passkeys/finish", `{}`, http.StatusBadRequest)
+	if body != "missing or expired ceremony\n" {
+		t.Fatalf("body = %q, want %q", body, "missing or expired ceremony\n")
+	}
+}
