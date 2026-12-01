@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -88,17 +89,10 @@ func (h *Handlers) beginRegistration(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) finishRegistration(w http.ResponseWriter, r *http.Request) {
-	ceremonyID, ok := ceremonyCookie(r)
+	ceremony, ok := takeCeremony(w, r, h.registrations)
 	if !ok {
-		http.Error(w, "missing or expired ceremony", http.StatusBadRequest)
 		return
 	}
-	ceremony, ok := h.registrations.take(ceremonyID)
-	if !ok {
-		http.Error(w, "missing or expired ceremony", http.StatusBadRequest)
-		return
-	}
-	clearCeremonyCookie(w)
 
 	user := &webauthnUser{id: ceremony.webAuthnID, username: ceremony.username, displayName: ceremony.displayName}
 	cred, err := h.wa.FinishRegistration(user, ceremony.session, r)
@@ -108,11 +102,31 @@ func (h *Handlers) finishRegistration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := r.Context()
-	tx, err := h.pool.Begin(ctx)
+	userID, err := h.createInvitedUser(r.Context(), ceremony, cred)
+	if errors.Is(err, errInviteUsed) {
+		http.Error(w, "invite already used", http.StatusConflict)
+		return
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+
+	if err := createSession(r.Context(), h.pool, w, userID); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	log.Printf("auth: finishRegistration: user=%s user_id=%d registered", ceremony.username, userID)
+	w.WriteHeader(http.StatusCreated)
+}
+
+var errInviteUsed = errors.New("invite already used")
+
+// createInvitedUser consumes the invite and creates the user with its first credential, all or nothing.
+func (h *Handlers) createInvitedUser(ctx context.Context, ceremony registrationCeremony, cred *webauthn.Credential) (int64, error) {
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
 	}
 	defer tx.Rollback(ctx)
 
@@ -121,8 +135,7 @@ func (h *Handlers) finishRegistration(w http.ResponseWriter, r *http.Request) {
 	tag, err := tx.Exec(ctx,
 		`UPDATE invites SET used_at = now() WHERE id = $1 AND used_at IS NULL`, ceremony.inviteID)
 	if err != nil || tag.RowsAffected() != 1 {
-		http.Error(w, "invite already used", http.StatusConflict)
-		return
+		return 0, errInviteUsed
 	}
 
 	var userID int64
@@ -130,35 +143,18 @@ func (h *Handlers) finishRegistration(w http.ResponseWriter, r *http.Request) {
 		`INSERT INTO users (username, display_name, webauthn_user_handle) VALUES ($1, $2, $3) RETURNING id`,
 		ceremony.username, ceremony.displayName, ceremony.webAuthnID,
 	).Scan(&userID); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return 0, err
 	}
 
-	transports := make([]string, len(cred.Transport))
-	for i, t := range cred.Transport {
-		transports[i] = string(t)
-	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO webauthn_credentials (user_id, credential_id, public_key, attestation_type, aaguid, sign_count, transports, backup_eligible, backup_state)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		userID, cred.ID, cred.PublicKey, cred.AttestationType, cred.Authenticator.AAGUID, cred.Authenticator.SignCount, transports,
-		cred.Flags.BackupEligible, cred.Flags.BackupState,
+		userID, cred.ID, cred.PublicKey, cred.AttestationType, cred.Authenticator.AAGUID, cred.Authenticator.SignCount,
+		transportNames(cred.Transport), cred.Flags.BackupEligible, cred.Flags.BackupState,
 	); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return 0, err
 	}
-
-	if err := tx.Commit(ctx); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	if err := createSession(ctx, h.pool, w, userID); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	log.Printf("auth: finishRegistration: user=%s user_id=%d registered", ceremony.username, userID)
-	w.WriteHeader(http.StatusCreated)
+	return userID, tx.Commit(ctx)
 }
 
 type loginBeginRequest struct {
@@ -172,30 +168,10 @@ func (h *Handlers) beginLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var userID int64
-	var displayName string
-	var webAuthnID []byte
-	err := h.pool.QueryRow(r.Context(),
-		`SELECT id, display_name, webauthn_user_handle FROM users WHERE username = $1`, req.Username,
-	).Scan(&userID, &displayName, &webAuthnID)
-	if err != nil {
-		log.Printf("auth: beginLogin: user=%s not found: %v", req.Username, err)
-		http.Error(w, "invalid credentials", http.StatusUnauthorized)
+	user, userID, ok := h.loginUser(w, r, req.Username)
+	if !ok {
 		return
 	}
-
-	credentials, err := loadCredentials(r.Context(), h.pool, userID)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if len(credentials) == 0 {
-		log.Printf("auth: beginLogin: user=%s user_id=%d has no credentials", req.Username, userID)
-		http.Error(w, "invalid credentials", http.StatusUnauthorized)
-		return
-	}
-
-	user := &webauthnUser{id: webAuthnID, username: req.Username, displayName: displayName, credentials: credentials}
 
 	assertion, session, err := h.wa.BeginLogin(user)
 	if err != nil {
@@ -206,27 +182,46 @@ func (h *Handlers) beginLogin(w http.ResponseWriter, r *http.Request) {
 	ceremonyID := h.logins.put(loginCeremony{
 		session:     *session,
 		userID:      userID,
-		webAuthnID:  webAuthnID,
-		username:    req.Username,
-		displayName: displayName,
-		credentials: credentials,
+		webAuthnID:  user.id,
+		username:    user.username,
+		displayName: user.displayName,
+		credentials: user.credentials,
 	})
 	setCeremonyCookie(w, ceremonyID)
 	writeJSON(w, assertion)
 }
 
+// loginUser loads username with its credentials; when there is nobody to log in, it has answered the request.
+func (h *Handlers) loginUser(w http.ResponseWriter, r *http.Request, username string) (*webauthnUser, int64, bool) {
+	user := &webauthnUser{username: username}
+	var userID int64
+	err := h.pool.QueryRow(r.Context(),
+		`SELECT id, display_name, webauthn_user_handle FROM users WHERE username = $1`, username,
+	).Scan(&userID, &user.displayName, &user.id)
+	if err != nil {
+		log.Printf("auth: beginLogin: user=%s not found: %v", username, err)
+		http.Error(w, "invalid credentials", http.StatusUnauthorized)
+		return nil, 0, false
+	}
+
+	user.credentials, err = loadCredentials(r.Context(), h.pool, userID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return nil, 0, false
+	}
+	if len(user.credentials) == 0 {
+		log.Printf("auth: beginLogin: user=%s user_id=%d has no credentials", username, userID)
+		http.Error(w, "invalid credentials", http.StatusUnauthorized)
+		return nil, 0, false
+	}
+	return user, userID, true
+}
+
 func (h *Handlers) finishLogin(w http.ResponseWriter, r *http.Request) {
-	ceremonyID, ok := ceremonyCookie(r)
+	ceremony, ok := takeCeremony(w, r, h.logins)
 	if !ok {
-		http.Error(w, "missing or expired ceremony", http.StatusBadRequest)
 		return
 	}
-	ceremony, ok := h.logins.take(ceremonyID)
-	if !ok {
-		http.Error(w, "missing or expired ceremony", http.StatusBadRequest)
-		return
-	}
-	clearCeremonyCookie(w)
 
 	user := &webauthnUser{
 		id: ceremony.webAuthnID, username: ceremony.username,
@@ -335,15 +330,11 @@ func loadCredentials(ctx context.Context, pool *pgxpool.Pool, userID int64) ([]w
 		if err := rows.Scan(&credID, &pubKey, &attType, &aaguid, &signCount, &transportStrs, &backupEligible, &backupState); err != nil {
 			return nil, err
 		}
-		transports := make([]protocol.AuthenticatorTransport, len(transportStrs))
-		for i, t := range transportStrs {
-			transports[i] = protocol.AuthenticatorTransport(t)
-		}
 		creds = append(creds, webauthn.Credential{
 			ID:              credID,
 			PublicKey:       pubKey,
 			AttestationType: attType,
-			Transport:       transports,
+			Transport:       authenticatorTransports(transportStrs),
 			Flags: webauthn.CredentialFlags{
 				BackupEligible: backupEligible,
 				BackupState:    backupState,
@@ -355,6 +346,22 @@ func loadCredentials(ctx context.Context, pool *pgxpool.Pool, userID int64) ([]w
 		})
 	}
 	return creds, rows.Err()
+}
+
+func transportNames(transports []protocol.AuthenticatorTransport) []string {
+	names := make([]string, len(transports))
+	for i, t := range transports {
+		names[i] = string(t)
+	}
+	return names
+}
+
+func authenticatorTransports(names []string) []protocol.AuthenticatorTransport {
+	transports := make([]protocol.AuthenticatorTransport, len(names))
+	for i, name := range names {
+		transports[i] = protocol.AuthenticatorTransport(name)
+	}
+	return transports
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -375,6 +382,21 @@ func setCeremonyCookie(w http.ResponseWriter, id string) {
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(ceremonyTTL.Seconds()),
 	})
+}
+
+// takeCeremony consumes the request's ceremony from store; when there is none, it has answered the request.
+func takeCeremony[T any](w http.ResponseWriter, r *http.Request, store *ceremonyStore[T]) (T, bool) {
+	var ceremony T
+	ceremonyID, ok := ceremonyCookie(r)
+	if ok {
+		ceremony, ok = store.take(ceremonyID)
+	}
+	if !ok {
+		http.Error(w, "missing or expired ceremony", http.StatusBadRequest)
+		return ceremony, false
+	}
+	clearCeremonyCookie(w)
+	return ceremony, true
 }
 
 func ceremonyCookie(r *http.Request) (string, bool) {

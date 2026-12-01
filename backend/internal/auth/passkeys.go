@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Passkey self-management: add a second (or third...) passkey to an
@@ -53,44 +55,27 @@ func (h *Handlers) listPasskeys(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handlers) beginAddPasskey(w http.ResponseWriter, r *http.Request) {
 	userID, _ := UserID(r.Context())
-
-	var body struct {
-		Name string `json:"name"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
-		return
-	}
-	name := strings.TrimSpace(body.Name)
-	if name == "" || len([]rune(name)) > 60 {
-		http.Error(w, "name must be 1..60 characters", http.StatusBadRequest)
+	name, ok := decodePasskeyName(w, r)
+	if !ok {
 		return
 	}
 
-	var username, displayName string
-	var webAuthnID []byte
-	if err := h.pool.QueryRow(r.Context(),
-		`SELECT username, display_name, webauthn_user_handle FROM users WHERE id = $1`, userID,
-	).Scan(&username, &displayName, &webAuthnID); err != nil {
+	user, err := loadWebAuthnUser(r.Context(), h.pool, userID)
+	if err != nil {
 		http.Error(w, "could not load user", http.StatusInternalServerError)
 		return
 	}
-
 	existing, err := loadCredentials(r.Context(), h.pool, userID)
 	if err != nil {
 		http.Error(w, "could not load existing passkeys", http.StatusInternalServerError)
 		return
 	}
+
 	// Without this, an authenticator that's already registered could be
 	// re-registered as a second row for the same user — WithExclusions is
 	// what makes the platform picker grey it out / refuse it up front.
-	exclude := make([]protocol.CredentialDescriptor, len(existing))
-	for i, c := range existing {
-		exclude[i] = c.Descriptor()
-	}
-
-	user := &webauthnUser{id: webAuthnID, username: username, displayName: displayName}
-	creation, session, err := h.wa.BeginRegistration(user, webauthn.WithExclusions(exclude))
+	exclusions := webauthn.WithExclusions(credentialDescriptors(existing))
+	creation, session, err := h.wa.BeginRegistration(user, exclusions)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -99,27 +84,53 @@ func (h *Handlers) beginAddPasskey(w http.ResponseWriter, r *http.Request) {
 	ceremonyID := h.addPasskeys.put(addPasskeyCeremony{
 		session:     *session,
 		userID:      userID,
-		webAuthnID:  webAuthnID,
-		username:    username,
-		displayName: displayName,
+		webAuthnID:  user.id,
+		username:    user.username,
+		displayName: user.displayName,
 		name:        name,
 	})
 	setCeremonyCookie(w, ceremonyID)
 	writeJSON(w, creation)
 }
 
+// decodePasskeyName reads the trimmed 1..60 character name from the body; when invalid, it has answered the request.
+func decodePasskeyName(w http.ResponseWriter, r *http.Request) (string, bool) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return "", false
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" || len([]rune(name)) > 60 {
+		http.Error(w, "name must be 1..60 characters", http.StatusBadRequest)
+		return "", false
+	}
+	return name, true
+}
+
+func loadWebAuthnUser(ctx context.Context, pool *pgxpool.Pool, userID int64) (*webauthnUser, error) {
+	user := &webauthnUser{}
+	err := pool.QueryRow(ctx,
+		`SELECT username, display_name, webauthn_user_handle FROM users WHERE id = $1`, userID,
+	).Scan(&user.username, &user.displayName, &user.id)
+	return user, err
+}
+
+func credentialDescriptors(creds []webauthn.Credential) []protocol.CredentialDescriptor {
+	descriptors := make([]protocol.CredentialDescriptor, len(creds))
+	for i, c := range creds {
+		descriptors[i] = c.Descriptor()
+	}
+	return descriptors
+}
+
 func (h *Handlers) finishAddPasskey(w http.ResponseWriter, r *http.Request) {
-	ceremonyID, ok := ceremonyCookie(r)
+	ceremony, ok := takeCeremony(w, r, h.addPasskeys)
 	if !ok {
-		http.Error(w, "missing or expired ceremony", http.StatusBadRequest)
 		return
 	}
-	ceremony, ok := h.addPasskeys.take(ceremonyID)
-	if !ok {
-		http.Error(w, "missing or expired ceremony", http.StatusBadRequest)
-		return
-	}
-	clearCeremonyCookie(w)
 
 	user := &webauthnUser{id: ceremony.webAuthnID, username: ceremony.username, displayName: ceremony.displayName}
 	cred, err := h.wa.FinishRegistration(user, ceremony.session, r)
@@ -129,18 +140,13 @@ func (h *Handlers) finishAddPasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	transports := make([]string, len(cred.Transport))
-	for i, t := range cred.Transport {
-		transports[i] = string(t)
-	}
-
 	var created passkeyResponse
 	if err := h.pool.QueryRow(r.Context(),
 		`INSERT INTO webauthn_credentials (user_id, credential_id, public_key, attestation_type, aaguid, sign_count, transports, backup_eligible, backup_state, name)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		 RETURNING id, name, created_at, last_used_at`,
-		ceremony.userID, cred.ID, cred.PublicKey, cred.AttestationType, cred.Authenticator.AAGUID, cred.Authenticator.SignCount, transports,
-		cred.Flags.BackupEligible, cred.Flags.BackupState, ceremony.name,
+		ceremony.userID, cred.ID, cred.PublicKey, cred.AttestationType, cred.Authenticator.AAGUID, cred.Authenticator.SignCount,
+		transportNames(cred.Transport), cred.Flags.BackupEligible, cred.Flags.BackupState, ceremony.name,
 	).Scan(&created.ID, &created.Name, &created.CreatedAt, &created.LastUsedAt); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
