@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// refusedSettings are the plausibility checks a PATCH must fail with, each with the text the profile page shows.
+// refusedSettings are PATCHes that must fail, each with the error text the profile page shows.
 var refusedSettings = []struct {
 	name, body, wantText string
 }{
@@ -61,7 +61,7 @@ func TestSettingsUpdateRefusesImplausibleValuesWithTheirReason(t *testing.T) {
 	}
 }
 
-// loadInputChanges say which PATCH must rescore rides that have no load yet; the others must leave them alone.
+// loadInputChanges say which PATCHes rescore rides without a load yet and which leave them alone.
 var loadInputChanges = []struct {
 	name, body  string
 	wantRescore bool

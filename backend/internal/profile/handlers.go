@@ -1,8 +1,4 @@
-// Package profile exposes per-user training settings (FTP, LTHR) that the
-// analysis pipeline (internal/analyze) reads to compute IF/TSS. No FTP
-// history/versioning: the current value applies to future calculations
-// only, past activities keep whatever they were computed with (see
-// arch-wff-analyze).
+// Package profile serves a rider's training settings, which are not versioned.
 package profile
 
 import (
@@ -31,33 +27,23 @@ func (h *Handlers) Register(mux *http.ServeMux) {
 }
 
 type settings struct {
-	FTPWatts *int `json:"ftp_watts"`
-	LTHRBpm  *int `json:"lthr_bpm"`
-	// WeightKg turns climbing speed into a power estimate (#610); optional,
-	// because everything else works without it.
-	WeightKg *float64 `json:"weight_kg"`
-	// PrimaryMetric is the figure the rider wants to see first (#616).
-	PrimaryMetric *string `json:"primary_metric"`
-	// BirthYear and Sex are what the energy estimate needs beyond the weight
-	// (#625). Year rather than age, so it does not go stale.
-	BirthYear *int    `json:"birth_year"`
-	Sex       *string `json:"sex"`
-	// CompareOptIn shares this rider's relative training-success trend with
-	// every other rider who has also opted in (#642) — symmetric: seeing
-	// requires being seen, no per-person visibility in v1.
+	FTPWatts      *int     `json:"ftp_watts"`
+	LTHRBpm       *int     `json:"lthr_bpm"`
+	WeightKg      *float64 `json:"weight_kg"`      // optional: only the climbing power and calorie estimates need it
+	PrimaryMetric *string  `json:"primary_metric"` // the figure the rider wants to see first
+	BirthYear     *int     `json:"birth_year"`     // a year, not an age, so it never goes stale
+	Sex           *string  `json:"sex"`
+	// CompareOptIn is symmetric: seeing other riders' trends requires sharing one's own.
 	CompareOptIn *bool `json:"compare_opt_in"`
 }
 
-// allowedSexes mirrors the two coefficient sets the Keytel formula publishes.
-// Anything else is rejected rather than stored and silently ignored.
+// allowedSexes are the Keytel formula's two coefficient sets; anything else would be silently ignored.
 var allowedSexes = map[string]bool{
 	analyze.SexMale:   true,
 	analyze.SexFemale: true,
 }
 
-// allowedMetrics guards the one settings field that is a free-form string.
-// Anything outside this set would silently fall back to the default order,
-// which looks like the setting being ignored — better to reject it.
+// allowedMetrics refuses what would silently fall back to the default order and look like an ignored setting.
 var allowedMetrics = map[string]bool{
 	analyze.MetricDistance:  true,
 	analyze.MetricSpeed:     true,
@@ -66,24 +52,15 @@ var allowedMetrics = map[string]bool{
 	analyze.MetricLoad:      true,
 }
 
-// settingsResponse carries the stored values plus what the rider's own rides
-// suggest they should be (#609). Suggestions are never applied automatically —
-// a value the rider entered is theirs, and an estimate silently overwriting it
-// would be worse than no estimate at all.
+// settingsResponse's estimates are never applied: a value the rider entered is theirs.
 type settingsResponse struct {
 	settings
-	// Username/DisplayName are read-only here (settings has no field for
-	// them — there's no rename flow yet) — the profile page's identity
-	// header needs them and this is the endpoint it already calls.
-	Username    string            `json:"username"`
-	DisplayName string            `json:"display_name"`
-	Estimates   analyze.Estimates `json:"estimates"`
-	// Gaps say what the app still cannot tell this rider, and which ride would
-	// change that (#612).
-	Gaps []analyze.Gap `json:"gaps"`
-	// ObservedMaxHR is the hardest pulse any ride has recorded, with its date
-	// — an observation, not a measured maximum (#624).
-	ObservedMaxHR *analyze.ObservedMaxHR `json:"observed_max_hr"`
+	// Read-only: there is no rename, but the profile page's header needs both.
+	Username      string                 `json:"username"`
+	DisplayName   string                 `json:"display_name"`
+	Estimates     analyze.Estimates      `json:"estimates"`
+	Gaps          []analyze.Gap          `json:"gaps"`
+	ObservedMaxHR *analyze.ObservedMaxHR `json:"observed_max_hr"` // an observation, not a measured maximum
 }
 
 func (h *Handlers) get(w http.ResponseWriter, r *http.Request) {
@@ -121,9 +98,7 @@ func (h *Handlers) get(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// update is a partial PATCH: omitted fields keep their current value. There
-// is currently no way to clear a field back to NULL once set — acceptable
-// for this MVP (FTP/LTHR practically only ever get corrected, not removed).
+// update is a partial PATCH; a set field cannot be cleared to NULL, as FTP and LTHR only ever get corrected.
 func (h *Handlers) update(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 
@@ -141,14 +116,7 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Setting FTP/LTHR for the first time shouldn't strand every activity
-	// uploaded before that moment without a TSS forever — recompute the
-	// ones that don't have one yet, and the ones scored on an assumed
-	// threshold (#1955), which a real one (or a birth year that changes what
-	// counts as plausible) replaces. Best-effort: a failure here doesn't fail
-	// the settings update itself, just logs (the next poller/upload-triggered
-	// analyze call would eventually catch new activities anyway; this is
-	// specifically for the backlog of already-uploaded ones).
+	// Best effort: rescore unscored rides and those on an assumed threshold, which these fields can replace.
 	if body.FTPWatts != nil || body.LTHRBpm != nil || body.BirthYear != nil {
 		h.recomputeMissingTSS(r.Context(), userID)
 	}
@@ -163,15 +131,12 @@ func settingsRefusal(body settings) string {
 		return "ftp_watts must be positive"
 	case body.LTHRBpm != nil && *body.LTHRBpm <= 0:
 		return "lthr_bpm must be positive"
-	// A plausibility range, not a validation of the person: it exists to catch
-	// grams entered as kilograms, which would make every W/kg figure absurd.
+	// A plausibility range, not a judgement: it catches grams entered as kilograms.
 	case body.WeightKg != nil && (*body.WeightKg < 20 || *body.WeightKg > 300):
 		return "weight_kg must be between 20 and 300"
 	case body.PrimaryMetric != nil && !allowedMetrics[*body.PrimaryMetric]:
 		return "unknown primary_metric"
-	// A window wide enough for anybody who rides a bike, narrow enough to catch
-	// a mistyped year — which would otherwise feed a confident wrong number
-	// into the calorie estimate.
+	// Wide enough for anyone on a bike, narrow enough to catch a typo before it skews the calorie estimate.
 	case body.BirthYear != nil && (*body.BirthYear < 1900 || *body.BirthYear > time.Now().Year()-10):
 		return "birth_year is out of range"
 	case body.Sex != nil && !allowedSexes[*body.Sex]:
