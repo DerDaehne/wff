@@ -1,6 +1,4 @@
-// Package fitparse decodes .fit activity files (via muktihari/fit) into
-// internal structs that map 1:1 onto the activities/samples schema
-// (see arch-wff-datenmodell). No DB or HTTP concerns here.
+// Package fitparse decodes .fit activity files into structs that map onto the activities and samples tables.
 package fitparse
 
 import (
@@ -21,8 +19,7 @@ var (
 	ErrNoActivity = errors.New("FIT file does not contain a complete activity")
 )
 
-// FileID identifies the recording device+session, used by the persistence
-// layer to derive a dedup key (see ticket "Persistenz: Activity+Samples-Insert").
+// FileID identifies the recording device and file; the persistence layer derives its dedup key from it.
 type FileID struct {
 	SerialNumber uint32
 	TimeCreated  time.Time
@@ -31,13 +28,9 @@ type FileID struct {
 type Activity struct {
 	FileID FileID
 
-	Sport string
-	// SubSport is the device's own word for the kind of ride ("indoor_cycling",
-	// "road"), empty when it wrote none.
-	SubSport string
-	// Indoor is a ride on a trainer (#1954): the device said so (SubSport), or
-	// it recorded neither a position nor a distance. Such a ride counts by
-	// time, heart rate and load, never by km or speed.
+	Sport    string
+	SubSport string // the device's word for the ride, e.g. "indoor_cycling"; empty when it wrote none
+	// Indoor marks a trainer ride (sub-sport, or neither position nor distance): count its time, not km or speed.
 	Indoor         bool
 	StartedAt      time.Time
 	ElapsedSeconds int
@@ -65,8 +58,7 @@ type Activity struct {
 	ThresholdPowerWatts   *float64
 	TotalCaloriesKcal     *float64
 	MetabolicCaloriesKcal *float64
-	// AvgLeftRightBalance, like Sample.LeftRightBalance, is a bitfield — percent
-	// + a right-leg flag, not a guessed side (see Sample for why).
+	// Balance as in Sample: a percent and a right-leg flag, never a guessed side.
 	AvgLeftRightBalancePercent         *float64
 	AvgLeftRightBalanceRightLeg        *bool
 	AvgLeftTorqueEffectivenessPercent  *float64
@@ -79,8 +71,7 @@ type Activity struct {
 	Laps    []Lap
 }
 
-// Lap is a device-side round/interval marker (manual button press or
-// auto-lap), not something we derive ourselves — see arch-wff-ingestion.
+// Lap is a lap the device recorded (button press or auto-lap), never one derived here.
 type Lap struct {
 	StartedAt      time.Time
 	ElapsedSeconds int
@@ -107,10 +98,7 @@ type Sample struct {
 
 	GradePercent *float64
 	CaloriesKcal *int
-	// LeftRightBalance is a bitfield in the FIT spec, not a plain percentage:
-	// the low 7 bits are a contribution percent, the top bit says whether that
-	// percent describes the right leg or an unspecified side. Kept as the two
-	// underlying facts instead of guessing a side when the bit is unset.
+	// FIT's balance is a bitfield: low 7 bits a percent, top bit "right leg" (else side unknown); both kept.
 	LeftRightBalancePercent         *float64
 	LeftRightBalanceRightLeg        *bool
 	LeftTorqueEffectivenessPercent  *float64
@@ -122,9 +110,7 @@ type Sample struct {
 	Resistance                      *int
 }
 
-// Parse decodes raw .fit bytes into an Activity. Corrupt, empty, or non-FIT
-// input never panics — it always comes back as one of the sentinel errors
-// above (checkable via errors.Is).
+// Parse decodes .fit bytes; bad input never panics but returns ErrNotFITFile, ErrCorrupted or ErrNoActivity.
 func Parse(data []byte) (act *Activity, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -270,8 +256,7 @@ func (a *Activity) markIndoor(subSport typedef.SubSport) {
 		hasPosition = hasPosition || s.Lat != nil
 		hasSpeed = hasSpeed || (s.SpeedMps != nil && *s.SpeedMps > 0)
 	}
-	// Without a position or a speed nothing measured a distance: a 0 the
-	// device wrote anyway means "none", not a ride that went nowhere.
+	// Without position or speed nothing measured a distance: a 0 the device wrote means "none".
 	if !hasPosition && !hasSpeed && a.DistanceMeters != nil && *a.DistanceMeters == 0 {
 		a.DistanceMeters = nil
 	}
@@ -281,9 +266,7 @@ func (a *Activity) markIndoor(subSport typedef.SubSport) {
 func lapsFrom(fitLaps []*mesgdef.Lap) []Lap {
 	laps := make([]Lap, 0, len(fitLaps))
 	for _, lap := range fitLaps {
-		// Unlike Session, the FIT spec doesn't require TotalElapsedTime on a
-		// Lap message — a lap we can't even place in time isn't a usable
-		// split, so skip it rather than store a nonsense duration.
+		// FIT does not require a lap's elapsed time, and a lap without one is no usable split.
 		if lap.TotalElapsedTime == basetype.Uint32Invalid {
 			continue
 		}
@@ -302,8 +285,7 @@ func lapsFrom(fitLaps []*mesgdef.Lap) []Lap {
 	return laps
 }
 
-// indoorSubSports are the sub-sports a device writes for a ride that went
-// nowhere: a trainer, a spin bike, a virtual ride (Zwift and the like).
+// indoorSubSports are what devices write for a ride that went nowhere: trainer, spin bike, virtual ride.
 var indoorSubSports = map[typedef.SubSport]bool{
 	typedef.SubSportIndoorCycling:   true,
 	typedef.SubSportSpin:            true,

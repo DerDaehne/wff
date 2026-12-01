@@ -1,10 +1,4 @@
-// Package fitfixture builds small, synthetically generated .fit byte streams
-// for tests. We deliberately do not check in real device/SDK sample files:
-// github.com/muktihari/fit's own testdata/from_official_sdk/* is licensed
-// under Garmin's separate FIT SDK License (not BSD-3), so it isn't ours to
-// redistribute. Generating our own bytes via the library's (BSD-3) encoder
-// carries no such restriction — analogous to using a virtual WebAuthn
-// authenticator instead of a real security key in the #551 auth tests.
+// Package fitfixture encodes synthetic .fit files for tests, as the FIT SDK's samples may not be redistributed.
 package fitfixture
 
 import (
@@ -17,10 +11,7 @@ import (
 	"github.com/muktihari/fit/proto"
 )
 
-// ValidActivity builds a minimal but protocol-valid FIT activity file:
-// FileId + numRecords Records (1 Hz) + Session + Activity summary.
-// Every third record omits GPS/altitude/temperature to exercise the
-// invalid-value handling path in fitparse.Parse.
+// ValidActivity encodes a ride of numRecords 1 Hz records (every third without GPS, altitude, temperature).
 func ValidActivity(serialNumber uint32, timeCreated time.Time, numRecords int) []byte {
 	messages := []proto.Message{fileIDMesg(serialNumber, timeCreated)}
 	for i := 0; i < numRecords; i++ {
@@ -74,10 +65,7 @@ func validLaps(timeCreated time.Time) []proto.Message {
 	lap1.AvgSpeed = 5000 // scaled /1000: 5 m/s
 	lap1.MaxSpeed = 6000 // scaled /1000: 6 m/s
 
-	// Fixed, not derived from numRecords: laps aren't cross-checked against
-	// sample count by the parser (out of scope for #589), so keeping their
-	// durations independent avoids nonsense values on the short activities
-	// some tests use (numRecords as low as 3).
+	// Lap durations are fixed, not derived from numRecords: Parse does not cross-check them with the samples.
 	lap2 := mesgdef.NewLap(nil)
 	lap2.StartTime = timeCreated.Add(10 * time.Second)
 	lap2.Timestamp = lap2.StartTime.Add(20 * time.Second)
@@ -119,11 +107,7 @@ func validSession(timeCreated, endTime time.Time, numRecords int) *mesgdef.Sessi
 	return session
 }
 
-// HeartRateOnlyActivity builds a ride on a basic trainer (#1954): 1 Hz
-// records with heart rate only (no position, speed, power or cadence), a
-// cycling session with the given sub-sport (typedef.SubSportInvalid for a
-// device that writes none) and, if zeroDistance, a total distance of 0 as
-// some devices write instead of leaving it out.
+// HeartRateOnlyActivity encodes a trainer ride: heart rate only, the given sub-sport, optionally a 0 distance.
 func HeartRateOnlyActivity(serialNumber uint32, timeCreated time.Time, numRecords int, subSport typedef.SubSport, zeroDistance bool) []byte {
 	messages := []proto.Message{fileIDMesg(serialNumber, timeCreated)}
 	for i := 0; i < numRecords; i++ {
@@ -150,24 +134,18 @@ func HeartRateOnlyActivity(serialNumber uint32, timeCreated time.Time, numRecord
 	return encode(messages)
 }
 
-// Truncate corrupts a valid FIT byte stream by cutting off its CRC trailer,
-// producing a file that fails checksum validation on decode.
+// Truncate cuts off the last 4 bytes, the CRC and the end of the last message, so the file ends early.
 func Truncate(valid []byte) []byte {
 	return valid[:len(valid)-4]
 }
 
-// DuplicateTimestampActivity builds a minimal but valid FIT activity file
-// whose Record stream contains two consecutive records sharing an identical
-// timestamp — the shape a real device occasionally produces around a
-// pause/resume or lap boundary (#700). Every other record is one second
-// apart as usual.
+// DuplicateTimestampActivity repeats record 1's timestamp on record 2, as devices do around a pause or lap.
 func DuplicateTimestampActivity(serialNumber uint32, timeCreated time.Time, numRecords int) []byte {
 	messages := []proto.Message{fileIDMesg(serialNumber, timeCreated)}
 	for i := 0; i < numRecords; i++ {
 		offset := i
 		if i >= 2 {
-			// Record 2 repeats record 1's timestamp; everything from there on
-			// shifts back by one second to keep the file's own duration honest.
+			// From record 2 on, timestamps shift back one second, so the file's duration stays honest.
 			offset = i - 1
 		}
 		rec := mesgdef.NewRecord(nil)

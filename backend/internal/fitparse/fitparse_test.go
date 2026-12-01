@@ -93,8 +93,7 @@ func TestParseLeavesUnrecordedSampleFieldsNil(t *testing.T) {
 	if sample.TemperatureCelsius != nil {
 		t.Errorf("sample 0: TemperatureCelsius = %v, want nil", *sample.TemperatureCelsius)
 	}
-	// Power/HeartRate/Cadence/Speed are always set by the fixture, even on
-	// "indoor" records, so they must not be nil.
+	// The fixture sets power on every record, so it must survive where GPS is missing.
 	if sample.PowerWatts == nil {
 		t.Errorf("sample 0: PowerWatts = nil, want set")
 	}
@@ -214,8 +213,7 @@ func TestParseReadsDeviceLapsAndLeavesUnsetLapFieldsNil(t *testing.T) {
 	if lap2.ElapsedSeconds != 20 {
 		t.Errorf("Laps[1].ElapsedSeconds = %d, want 20", lap2.ElapsedSeconds)
 	}
-	// lap2 leaves distance/power/HR/speed unset by the fixture — must be nil,
-	// not a zero-valued 0.
+	// The fixture leaves lap 2's distance and power unset: nil, not 0.
 	if lap2.DistanceMeters != nil {
 		t.Errorf("Laps[1].DistanceMeters = %v, want nil", *lap2.DistanceMeters)
 	}
@@ -273,9 +271,7 @@ func TestParseGarbageFailsWithoutPanicking(t *testing.T) {
 	}
 }
 
-// A ride on a trainer (#1954): the device's sub-sport says so, or nothing in
-// the file measured a position or a distance. A 0 distance without either
-// is "none", never a ride that went nowhere.
+// A 0 distance on a ride without position or speed means no distance, not a ride that went nowhere.
 func TestParseRecognisesTrainerRides(t *testing.T) {
 	created := time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC)
 	cases := []struct {
