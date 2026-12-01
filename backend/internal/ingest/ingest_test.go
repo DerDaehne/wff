@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/DerDaehne/wff/internal/fitparse"
 	"github.com/DerDaehne/wff/internal/fitparse/fitfixture"
 	"github.com/DerDaehne/wff/internal/ingest"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestStoreAndDedup(t *testing.T) {
@@ -244,3 +246,74 @@ func TestStoreIndoor(t *testing.T) {
 }
 
 func strPtr(s string) *string { return &s }
+
+var unstorableRides = []struct {
+	name  string
+	spoil func(*fitparse.Activity)
+}{
+	{"a sample out of the column's range", func(a *fitparse.Activity) { a.Samples[3].PowerWatts = ptr(1 << 40) }},
+	{"a lap out of the column's range", func(a *fitparse.Activity) { a.Laps[1].ElapsedSeconds = 1 << 40 }},
+}
+
+func TestStoreFailingPartWayReportsTheCauseAndLeavesNoActivity(t *testing.T) {
+	pool := openTestPool(t)
+	userID := createTestUser(t, pool, "rider-a")
+	for i, c := range unstorableRides {
+		t.Run(c.name, func(t *testing.T) {
+			raw := fitfixture.ValidActivity(uint32(700+i), time.Date(2026, 7, 21, 8, 0, 0, 0, time.UTC), 10)
+			act, err := fitparse.Parse(raw)
+			if err != nil {
+				t.Fatalf("fitparse.Parse: %v", err)
+			}
+			c.spoil(act)
+			externalUID := ingest.ExternalUID(act.FileID, raw)
+
+			_, err = ingest.Store(context.Background(), pool, userID, act, externalUID)
+			if err == nil || !strings.Contains(err.Error(), "greater than maximum value for int4") {
+				t.Fatalf("Store = %v, want the out-of-range error", err)
+			}
+			if n := countActivities(t, pool, userID, externalUID); n != 0 {
+				t.Fatalf("activities after failed Store = %d, want 0", n)
+			}
+		})
+	}
+}
+
+func openTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
+	}
+	pool, err := db.Open(context.Background(), dbURL)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+func createTestUser(t *testing.T, pool *pgxpool.Pool, prefix string) int64 {
+	t.Helper()
+	var userID int64
+	if err := pool.QueryRow(context.Background(),
+		`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
+		fmt.Sprintf("%s-%d", prefix, time.Now().UnixNano()), "Rider A",
+	).Scan(&userID); err != nil {
+		t.Fatalf("insert test user: %v", err)
+	}
+	return userID
+}
+
+func countActivities(t *testing.T, pool *pgxpool.Pool, userID int64, externalUID string) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(),
+		`SELECT count(*) FROM activities WHERE user_id = $1 AND external_uid = $2`, userID, externalUID,
+	).Scan(&n); err != nil {
+		t.Fatalf("count activities: %v", err)
+	}
+	return n
+}
+
+func ptr[T any](v T) *T { return &v }
