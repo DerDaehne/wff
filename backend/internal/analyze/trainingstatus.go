@@ -82,14 +82,8 @@ func trainingLevel(series []DayLoad) *Gauge {
 	lower := 0.0
 	for _, level := range trainingLevels {
 		if ctl < level.upTo {
-			// Progress through the current band. The open-ended top band has no
-			// "through" to speak of, so it simply reads full.
-			percent := 100
-			if level.upTo != math.MaxFloat64 {
-				percent = int((ctl - lower) / (level.upTo - lower) * 100)
-			}
 			return &Gauge{
-				Percent: min(max(percent, 0), 100),
+				Percent: min(max(bandProgressPercent(ctl, lower, level.upTo), 0), 100),
 				Label:   fmt.Sprintf("Trainingsniveau: %s", level.name),
 				Caption: level.caption,
 			}
@@ -97,6 +91,15 @@ func trainingLevel(series []DayLoad) *Gauge {
 		lower = level.upTo
 	}
 	return nil
+}
+
+// Progress through the current band. The open-ended top band has no
+// "through" to speak of, so it simply reads full.
+func bandProgressPercent(ctl, lower, upTo float64) int {
+	if upTo == math.MaxFloat64 {
+		return 100
+	}
+	return int((ctl - lower) / (upTo - lower) * 100)
 }
 
 // formTitle states the situation. Bands follow the usual TSB reading: clearly
