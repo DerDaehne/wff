@@ -39,22 +39,27 @@ function verify() {
 	console.log(`rekta: ${FILES.length} vendored files match their headers`);
 }
 
-function sync(repo) {
-	const git = (...args) =>
-		execFileSync('git', ['-C', repo, ...args], {
-			encoding: 'utf8',
-			stdio: ['ignore', 'pipe', 'ignore']
-		}).trim();
-	if (git('status', '--porcelain'))
+function git(repo, ...args) {
+	return execFileSync('git', ['-C', repo, ...args], {
+		encoding: 'utf8',
+		stdio: ['ignore', 'pipe', 'ignore']
+	}).trim();
+}
+
+function pinnedRevision(repo) {
+	if (git(repo, 'status', '--porcelain'))
 		throw new Error(`${repo} has uncommitted changes; the header would name the wrong commit`);
-	const commit = git('rev-parse', 'HEAD');
+	const commit = git(repo, 'rev-parse', 'HEAD');
 	let tag = '';
 	try {
-		tag = git('describe', '--tags', '--exact-match');
+		tag = git(repo, 'describe', '--tags', '--exact-match');
 	} catch {
 		// No tag on this commit: the commit is the pin.
 	}
+	return { commit, tag };
+}
 
+function buildChecked(repo) {
 	// --check first: it fails on a contrast or token regression, and then nothing is copied.
 	execFileSync('node', ['scripts/build.mjs', '--check'], { cwd: repo, stdio: 'inherit' });
 	execFileSync('node', ['scripts/build.mjs'], { cwd: repo, stdio: 'inherit' });
@@ -64,29 +69,39 @@ function sync(repo) {
 		['scripts/build.mjs', '--check-product', new URL('../src/app.css', import.meta.url).pathname],
 		{ cwd: repo, stdio: 'inherit' }
 	);
+}
 
-	for (const name of FILES) {
-		const body = readFileSync(join(repo, 'dist', name), 'utf8');
-		const header = [
-			'/*! Rekta Design, vendored by WFF. Do not edit: run frontend/scripts/sync-rekta.mjs.',
-			' * Source: https://github.com/DerDaehne/rekta-design',
-			` * Commit: ${commit}${tag ? `\n * Tag: ${tag}` : ''}`,
-			` * Generator: scripts/build.mjs -> dist/${name}`,
-			` * SHA-256 of everything below this header: ${sha256(body)}`,
-			' * License: MIT (code, tokens, CSS, JS), see LICENSE and NOTICE in the source repository;',
-			' * some token values derive from the Porsche Design System (Apache-2.0, values only).',
-			' * Barlow: SIL Open Font License 1.1, see fonts/OFL.txt.',
-			' */',
-			''
-		].join('\n');
-		writeFileSync(join(OUT, name), header + body);
-	}
+function provenanceHeader(name, body, { commit, tag }) {
+	return [
+		'/*! Rekta Design, vendored by WFF. Do not edit: run frontend/scripts/sync-rekta.mjs.',
+		' * Source: https://github.com/DerDaehne/rekta-design',
+		` * Commit: ${commit}${tag ? `\n * Tag: ${tag}` : ''}`,
+		` * Generator: scripts/build.mjs -> dist/${name}`,
+		` * SHA-256 of everything below this header: ${sha256(body)}`,
+		' * License: MIT (code, tokens, CSS, JS), see LICENSE and NOTICE in the source repository;',
+		' * some token values derive from the Porsche Design System (Apache-2.0, values only).',
+		' * Barlow: SIL Open Font License 1.1, see fonts/OFL.txt.',
+		' */',
+		''
+	].join('\n');
+}
 
+function copyFonts(repo) {
 	mkdirSync(join(OUT, 'fonts'), { recursive: true });
 	for (const font of readdirSync(join(repo, 'dist', 'fonts'))) {
 		copyFileSync(join(repo, 'dist', 'fonts', font), join(OUT, 'fonts', font));
 	}
-	console.log(`rekta: vendored ${commit}${tag ? ` (${tag})` : ''}`);
+}
+
+function sync(repo) {
+	const pin = pinnedRevision(repo);
+	buildChecked(repo);
+	for (const name of FILES) {
+		const body = readFileSync(join(repo, 'dist', name), 'utf8');
+		writeFileSync(join(OUT, name), provenanceHeader(name, body, pin) + body);
+	}
+	copyFonts(repo);
+	console.log(`rekta: vendored ${pin.commit}${pin.tag ? ` (${pin.tag})` : ''}`);
 }
 
 const arg = process.argv[2];

@@ -37,32 +37,30 @@
 		}
 	}
 
-	// The same order the ride's own hero uses (#616) — the list and the detail
-	// view must not disagree about what matters. Figures a ride has no value
-	// for are dropped, so a preference never leaves a gap.
-	function figuresFor(ride: ActivitySummary) {
-		// A ride on a trainer (#1957) has no km and no speed: time, pulse and
-		// load, in the order of its own tiles.
-		if (ride.indoor) {
-			const indoor = [
-				{ metric: 'duration', value: formatDuration(ride.moving_seconds), label: 'Dauer' }
-			];
-			if (ride.avg_heart_rate !== null) {
-				indoor.push({
-					metric: 'heart_rate',
-					value: `${ride.avg_heart_rate.toFixed(0)} bpm`,
-					label: '⌀ Puls'
-				});
-			}
-			if (ride.training_stress_score !== null) {
-				indoor.push({
-					metric: 'load',
-					value: ride.training_stress_score.toFixed(0),
-					label: 'Belastung'
-				});
-			}
-			return indoor;
+	type Figure = { metric: string; value: string; label: string };
+
+	function loadFigure(ride: ActivitySummary): Figure[] {
+		if (ride.training_stress_score === null) return [];
+		return [{ metric: 'load', value: ride.training_stress_score.toFixed(0), label: 'Belastung' }];
+	}
+
+	// A ride on a trainer (#1957) has no km and no speed: time, pulse and
+	// load, in the order of its own tiles.
+	function indoorFigures(ride: ActivitySummary): Figure[] {
+		const figures = [
+			{ metric: 'duration', value: formatDuration(ride.moving_seconds), label: 'Dauer' }
+		];
+		if (ride.avg_heart_rate !== null) {
+			figures.push({
+				metric: 'heart_rate',
+				value: `${ride.avg_heart_rate.toFixed(0)} bpm`,
+				label: '⌀ Puls'
+			});
 		}
+		return [...figures, ...loadFigure(ride)];
+	}
+
+	function outdoorFigures(ride: ActivitySummary): Figure[] {
 		const figures = [
 			{ metric: 'distance', value: formatDistance(ride.distance_meters), label: 'Distanz' },
 			{ metric: 'duration', value: formatDuration(ride.moving_seconds), label: 'Dauer' }
@@ -74,13 +72,15 @@
 				label: '⌀ Tempo'
 			});
 		}
-		if (ride.training_stress_score !== null) {
-			figures.push({
-				metric: 'load',
-				value: ride.training_stress_score.toFixed(0),
-				label: 'Belastung'
-			});
-		}
+		return [...figures, ...loadFigure(ride)];
+	}
+
+	// The same order the ride's own hero uses (#616) — the list and the detail
+	// view must not disagree about what matters. Figures a ride has no value
+	// for are dropped, so a preference never leaves a gap.
+	function figuresFor(ride: ActivitySummary): Figure[] {
+		if (ride.indoor) return indoorFigures(ride);
+		const figures = outdoorFigures(ride);
 		const preferred = figures.filter((f) => f.metric === primaryMetric);
 		const rest = figures.filter((f) => f.metric !== primaryMetric);
 		return [...preferred, ...rest].slice(0, 3);

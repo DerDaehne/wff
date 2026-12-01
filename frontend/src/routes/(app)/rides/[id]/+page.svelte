@@ -317,6 +317,12 @@
 		return sorted[i];
 	}
 
+	type StretchFeature = {
+		type: 'Feature';
+		properties: { value: number };
+		geometry: { type: 'LineString'; coordinates: [number, number][] };
+	};
+
 	// The stretches actually drawn by value — gaps in the chosen metric
 	// (sensor dropout) simply have no feature here, so the plain track layer
 	// underneath shows through rather than a fabricated value. A stretch is
@@ -324,14 +330,8 @@
 	// second, and a width per one-second segment drew as hatching, not as a
 	// line that swells where the effort was.
 	const STRETCH_MS = 15_000;
-	let coloredTrack = $derived.by(() => {
-		if (colorMetric === 'none' || trackSamples.length < 2) return null;
-		const features: {
-			type: 'Feature';
-			properties: { value: number };
-			geometry: { type: 'LineString'; coordinates: [number, number][] };
-		}[] = [];
-		const values: number[] = [];
+	function stretchesByValue(metric: ColorMetric, track: typeof trackSamples): StretchFeature[] {
+		const features: StretchFeature[] = [];
 		let coordinates: [number, number][] = [];
 		let sum = 0;
 		let count = 0;
@@ -344,16 +344,15 @@
 					properties: { value },
 					geometry: { type: 'LineString', coordinates }
 				});
-				values.push(value);
 			}
 			coordinates = [];
 			sum = 0;
 			count = 0;
 		};
-		for (let i = 0; i < trackSamples.length - 1; i++) {
-			const a = trackSamples[i];
-			const b = trackSamples[i + 1];
-			const value = segmentValue(colorMetric, a, b);
+		for (let i = 0; i < track.length - 1; i++) {
+			const a = track[i];
+			const b = track[i + 1];
+			const value = segmentValue(metric, a, b);
 			if (value === null) {
 				close();
 				continue;
@@ -368,14 +367,24 @@
 			if (new Date(b.time).getTime() - start >= STRETCH_MS) close();
 		}
 		close();
-		if (values.length === 0) return null;
+		return features;
+	}
+
+	// 5th/95th percentile, not the raw min/max — one leftover GPS-speed
+	// outlier or a single missed heartbeat reading would otherwise wash out
+	// the whole ramp for every other, plausible segment.
+	function valueRange(values: number[]): { lo: number; hi: number } {
 		const sorted = [...values].sort((x, y) => x - y);
-		// 5th/95th percentile, not the raw min/max — one leftover GPS-speed
-		// outlier or a single missed heartbeat reading would otherwise wash out
-		// the whole ramp for every other, plausible segment.
 		const lo = percentile(sorted, 0.05);
 		const hi = Math.max(percentile(sorted, 0.95), lo + 1);
-		return { features, lo, hi };
+		return { lo, hi };
+	}
+
+	let coloredTrack = $derived.by(() => {
+		if (colorMetric === 'none' || trackSamples.length < 2) return null;
+		const features = stretchesByValue(colorMetric, trackSamples);
+		if (features.length === 0) return null;
+		return { features, ...valueRange(features.map((f) => f.properties.value)) };
 	});
 
 	function legendFormat(metric: ColorMetric, value: number): string {

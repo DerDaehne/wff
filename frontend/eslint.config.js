@@ -36,8 +36,9 @@ export default defineConfig(
 		}
 	},
 	{
-		// Override or add rule settings here, such as:
-		// 'svelte/button-has-type': 'error'
-		rules: {}
+		rules: {
+			'max-depth': ['error', 2],
+			'max-lines-per-function': ['error', { max: 40, skipBlankLines: true, skipComments: true }]
+		}
 	}
 );
