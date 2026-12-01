@@ -1,3 +1,4 @@
+// Command wff serves the WFF API and frontend; its invite and user subcommands administer accounts.
 package main
 
 import (
@@ -63,18 +64,12 @@ func runServer() {
 	analyze.NewHandlers(pool).Register(mux)
 	bikes.NewHandlers(pool).Register(mux)
 
-	// Catch-all: the embedded frontend build. Registered last for
-	// readability only — Go 1.22+'s ServeMux prioritizes the more specific
-	// patterns above regardless of registration order.
+	// The embedded frontend; the more specific patterns above win whatever the registration order.
 	mux.Handle("/", webui.Handler())
 
 	go enrich.RunPoller(ctx, pool, weather, enrichmentPollInterval())
 
-	// Heart-rate-based training load is computed from the pulse trace rather
-	// than the ride's average (#622). Rides scored under the old formula are
-	// brought onto the new one here — a history half on each would put a step
-	// in the fitness curve that no ride caused. Off the request path, and a
-	// failure only costs accuracy on old rides, so it logs rather than exits.
+	// Rescore rides from the old heart-rate load formula so the fitness curve has no step; a failure only logs.
 	go func() {
 		if err := analyze.RecomputeHeartRateLoad(ctx, pool); err != nil {
 			log.Printf("recompute heart-rate load: %v", err)
@@ -88,8 +83,6 @@ func runServer() {
 	}
 }
 
-// runInviteCLI implements `wff invite create <username> <display-name>` —
-// the only way new users get created (no self-signup, no admin UI yet).
 func runInviteCLI(args []string) {
 	if len(args) < 3 || args[0] != "create" {
 		fmt.Fprintln(os.Stderr, "usage: wff invite create <username> <display-name>")
@@ -119,7 +112,6 @@ func runInviteCLI(args []string) {
 	fmt.Printf("Invite for %s (valid %s): %s/invite/%s\n", username, auth.InviteTTL, base, token)
 }
 
-// runUserCLI implements `wff user list` and `wff user delete <username>`.
 func runUserCLI(args []string) {
 	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, "usage: wff user list | wff user delete <username>")
@@ -163,10 +155,7 @@ func runUserCLI(args []string) {
 	}
 }
 
-// enrichmentPollInterval reads ENRICHMENT_POLL_INTERVAL (Go duration
-// string, e.g. "1h"). ERA5 has ~5 day ingest lag, so polling more often
-// than hourly wouldn't find anything new — 1h is a sane default, not a
-// performance-tuned one.
+// enrichmentPollInterval reads ENRICHMENT_POLL_INTERVAL (e.g. "1h"); ERA5 lags ~5 days, so hourly is plenty.
 func enrichmentPollInterval() time.Duration {
 	const defaultInterval = time.Hour
 	v := os.Getenv("ENRICHMENT_POLL_INTERVAL")
