@@ -1,8 +1,4 @@
-# Woodpecker CI: build+test gate only (#576/#577) — no deploy step yet,
-# runner/deploy-target topology not decided. Backend integration tests need
-# a real Postgres/TimescaleDB (see backend/internal/*/e2e_test.go), hence
-# the "db" service + migrate step below instead of relying on tests'
-# DATABASE_URL-unset skip path.
+# Build and test gate, no deploy; the db service and migrate step make the integration tests run, not skip.
 
 steps:
   - name: backend-test
@@ -14,9 +10,7 @@ steps:
       - for i in $(seq 1 30); do pg_isready -h db -p 5432 -U wff && break; sleep 1; done
       - go install -tags 'postgres pgx5' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
       - migrate -path backend/migrations -database "$DATABASE_URL" up
-      # gofmt is a hard gate like Prettier is on the frontend side: without it
-      # formatting was the one check that depended purely on remembering to
-      # run it, and an unformatted file duly slipped through in #610.
+      # gofmt is a hard gate, like Prettier for the frontend: left to memory, an unformatted file slipped through.
       - cd backend && test -z "$(gofmt -l . | tee /dev/stderr)"
       - go build ./... && go vet ./... && go test ./...
 

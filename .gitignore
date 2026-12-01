@@ -5,10 +5,10 @@ result-*
 # direnv
 .direnv/
 
-# Lokale Postgres-Daten (aus devShell shellHook)
+# Local Postgres data (devShell shellHook)
 .pgdata/
 
-# Umgebungs-/Secrets
+# Environment and secrets
 .env
 .env.*
 !.env.example

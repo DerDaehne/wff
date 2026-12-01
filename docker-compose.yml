@@ -17,8 +17,7 @@ services:
       timeout: 3s
       retries: 10
 
-  # Serves both the API and the installable PWA (frontend embedded into the
-  # binary via go:embed, #573) — no separate frontend/nginx service needed.
+  # One binary serves the API and the PWA (frontend embedded via go:embed); no separate web server.
   app:
     image: wff-backend:latest
     restart: unless-stopped
@@ -31,14 +30,10 @@ services:
       UPLOAD_DIR: /data/uploads
       ENRICHMENT_POLL_INTERVAL: ${ENRICHMENT_POLL_INTERVAL:-1h}
       OPENMETEO_BASE_URL: ${OPENMETEO_BASE_URL:-}
-      # Passkeys are bound to these at registration time — they MUST match
-      # the real public origin (see arch-wff-auth), or WebAuthn will reject
-      # every ceremony. No safe default for a real deployment; set these in
-      # .env. COOKIE_SECURE only needs to be "false" for plain-HTTP local
-      # testing (session cookies require HTTPS otherwise).
+      # Passkeys are bound to these: they must match the real public origin, so there is no default.
       WEBAUTHN_RPID: ${WEBAUTHN_RPID:?set WEBAUTHN_RPID to your domain, e.g. wff.example.com}
       WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:?set WEBAUTHN_ORIGIN to your public origin, e.g. https://wff.example.com}
-      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true} # "false" only for plain-HTTP local testing
     volumes:
       - upload-data:/data/uploads
     ports:

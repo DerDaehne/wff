@@ -1,10 +1,4 @@
-# Plain-Docker build path, no Nix required (Nix stays the primary/reference
-# build via `nix build .#docker` — this exists so the image can be built on
-# any machine with just Docker). Mirrors flake.nix's approach: build the
-# frontend, embed its static output into the Go binary via go:embed, run
-# from a minimal base.
-#
-#   docker build -t wff-backend:latest .
+# Docker build without Nix, mirroring flake.nix's reference build: docker build -t wff-backend:latest .
 
 # --- Frontend build ---
 FROM node:22-alpine AS frontend
