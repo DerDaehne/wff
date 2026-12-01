@@ -16,7 +16,7 @@ import (
 	"github.com/DerDaehne/wff/internal/fitparse/fitfixture"
 )
 
-func TestParseValidActivity(t *testing.T) {
+func TestParseReadsFileIDSessionTotalsAndEverySample(t *testing.T) {
 	created := time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
 	data := fitfixture.ValidActivity(123456, created, 30)
 
@@ -48,7 +48,7 @@ func TestParseValidActivity(t *testing.T) {
 	}
 }
 
-func TestParseGPSConversion(t *testing.T) {
+func TestParseConvertsSemicirclesToDegrees(t *testing.T) {
 	created := time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
 	data := fitfixture.ValidActivity(1, created, 3)
 
@@ -73,7 +73,7 @@ func TestParseGPSConversion(t *testing.T) {
 	}
 }
 
-func TestParseMissingFieldsAreNil(t *testing.T) {
+func TestParseLeavesUnrecordedSampleFieldsNil(t *testing.T) {
 	created := time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
 	data := fitfixture.ValidActivity(1, created, 3)
 
@@ -100,7 +100,25 @@ func TestParseMissingFieldsAreNil(t *testing.T) {
 	}
 }
 
-func TestParseExtendedSessionFields(t *testing.T) {
+var extendedSessionFields = []floatField[*fitparse.Activity]{
+	{"TotalDescentMeters", func(a *fitparse.Activity) *float64 { return a.TotalDescentMeters }, 38},
+	{"AvgGradePercent", func(a *fitparse.Activity) *float64 { return a.AvgGradePercent }, 1.5},
+	{"AvgPosGradePercent", func(a *fitparse.Activity) *float64 { return a.AvgPosGradePercent }, 3.2},
+	{"AvgNegGradePercent", func(a *fitparse.Activity) *float64 { return a.AvgNegGradePercent }, -2.8},
+	{"MaxPosGradePercent", func(a *fitparse.Activity) *float64 { return a.MaxPosGradePercent }, 9},
+	{"MaxNegGradePercent", func(a *fitparse.Activity) *float64 { return a.MaxNegGradePercent }, -6.5},
+	{"ThresholdPowerWatts", func(a *fitparse.Activity) *float64 { return a.ThresholdPowerWatts }, 250},
+	{"TotalCaloriesKcal", func(a *fitparse.Activity) *float64 { return a.TotalCaloriesKcal }, 620},
+	{"MetabolicCaloriesKcal", func(a *fitparse.Activity) *float64 { return a.MetabolicCaloriesKcal }, 700},
+	{"AvgLeftRightBalancePercent", func(a *fitparse.Activity) *float64 { return a.AvgLeftRightBalancePercent }, 47},
+	{"AvgLeftTorqueEffectivenessPercent", func(a *fitparse.Activity) *float64 { return a.AvgLeftTorqueEffectivenessPercent }, 81},
+	{"AvgRightTorqueEffectivenessPercent", func(a *fitparse.Activity) *float64 { return a.AvgRightTorqueEffectivenessPercent }, 83},
+	{"AvgLeftPedalSmoothnessPercent", func(a *fitparse.Activity) *float64 { return a.AvgLeftPedalSmoothnessPercent }, 21},
+	{"AvgRightPedalSmoothnessPercent", func(a *fitparse.Activity) *float64 { return a.AvgRightPedalSmoothnessPercent }, 23},
+	{"AvgCombinedPedalSmoothnessPercent", func(a *fitparse.Activity) *float64 { return a.AvgCombinedPedalSmoothnessPercent }, 31},
+}
+
+func TestParseReadsExtendedSessionFields(t *testing.T) {
 	created := time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
 	data := fitfixture.ValidActivity(1, created, 3)
 
@@ -109,57 +127,13 @@ func TestParseExtendedSessionFields(t *testing.T) {
 		t.Fatalf("Parse: %v", err)
 	}
 
-	if act.TotalDescentMeters == nil || *act.TotalDescentMeters != 38 {
-		t.Errorf("TotalDescentMeters = %v, want 38", act.TotalDescentMeters)
-	}
-	if act.AvgGradePercent == nil || *act.AvgGradePercent != 1.5 {
-		t.Errorf("AvgGradePercent = %v, want 1.5", act.AvgGradePercent)
-	}
-	if act.AvgPosGradePercent == nil || *act.AvgPosGradePercent != 3.2 {
-		t.Errorf("AvgPosGradePercent = %v, want 3.2", act.AvgPosGradePercent)
-	}
-	if act.AvgNegGradePercent == nil || *act.AvgNegGradePercent != -2.8 {
-		t.Errorf("AvgNegGradePercent = %v, want -2.8", act.AvgNegGradePercent)
-	}
-	if act.MaxPosGradePercent == nil || *act.MaxPosGradePercent != 9 {
-		t.Errorf("MaxPosGradePercent = %v, want 9", act.MaxPosGradePercent)
-	}
-	if act.MaxNegGradePercent == nil || *act.MaxNegGradePercent != -6.5 {
-		t.Errorf("MaxNegGradePercent = %v, want -6.5", act.MaxNegGradePercent)
-	}
-	if act.ThresholdPowerWatts == nil || *act.ThresholdPowerWatts != 250 {
-		t.Errorf("ThresholdPowerWatts = %v, want 250", act.ThresholdPowerWatts)
-	}
-	if act.TotalCaloriesKcal == nil || *act.TotalCaloriesKcal != 620 {
-		t.Errorf("TotalCaloriesKcal = %v, want 620", act.TotalCaloriesKcal)
-	}
-	if act.MetabolicCaloriesKcal == nil || *act.MetabolicCaloriesKcal != 700 {
-		t.Errorf("MetabolicCaloriesKcal = %v, want 700", act.MetabolicCaloriesKcal)
-	}
-	if act.AvgLeftRightBalancePercent == nil || *act.AvgLeftRightBalancePercent != 47 {
-		t.Errorf("AvgLeftRightBalancePercent = %v, want 47", act.AvgLeftRightBalancePercent)
-	}
+	checkFloatFields(t, act, extendedSessionFields)
 	if act.AvgLeftRightBalanceRightLeg == nil || !*act.AvgLeftRightBalanceRightLeg {
 		t.Errorf("AvgLeftRightBalanceRightLeg = %v, want true", act.AvgLeftRightBalanceRightLeg)
 	}
-	if act.AvgLeftTorqueEffectivenessPercent == nil || *act.AvgLeftTorqueEffectivenessPercent != 81 {
-		t.Errorf("AvgLeftTorqueEffectivenessPercent = %v, want 81", act.AvgLeftTorqueEffectivenessPercent)
-	}
-	if act.AvgRightTorqueEffectivenessPercent == nil || *act.AvgRightTorqueEffectivenessPercent != 83 {
-		t.Errorf("AvgRightTorqueEffectivenessPercent = %v, want 83", act.AvgRightTorqueEffectivenessPercent)
-	}
-	if act.AvgLeftPedalSmoothnessPercent == nil || *act.AvgLeftPedalSmoothnessPercent != 21 {
-		t.Errorf("AvgLeftPedalSmoothnessPercent = %v, want 21", act.AvgLeftPedalSmoothnessPercent)
-	}
-	if act.AvgRightPedalSmoothnessPercent == nil || *act.AvgRightPedalSmoothnessPercent != 23 {
-		t.Errorf("AvgRightPedalSmoothnessPercent = %v, want 23", act.AvgRightPedalSmoothnessPercent)
-	}
-	if act.AvgCombinedPedalSmoothnessPercent == nil || *act.AvgCombinedPedalSmoothnessPercent != 31 {
-		t.Errorf("AvgCombinedPedalSmoothnessPercent = %v, want 31", act.AvgCombinedPedalSmoothnessPercent)
-	}
 }
 
-func TestParseExtendedSampleFields(t *testing.T) {
+func TestParseReadsExtendedSampleFields(t *testing.T) {
 	created := time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
 	data := fitfixture.ValidActivity(1, created, 3)
 
@@ -204,7 +178,17 @@ func TestParseExtendedSampleFields(t *testing.T) {
 	}
 }
 
-func TestParseLaps(t *testing.T) {
+var firstLapFields = []floatField[fitparse.Lap]{
+	{"Laps[0].DistanceMeters", func(l fitparse.Lap) *float64 { return l.DistanceMeters }, 50},
+	{"Laps[0].AvgPowerWatts", func(l fitparse.Lap) *float64 { return l.AvgPowerWatts }, 170},
+	{"Laps[0].MaxPowerWatts", func(l fitparse.Lap) *float64 { return l.MaxPowerWatts }, 220},
+	{"Laps[0].AvgHeartRate", func(l fitparse.Lap) *float64 { return l.AvgHeartRate }, 130},
+	{"Laps[0].MaxHeartRate", func(l fitparse.Lap) *float64 { return l.MaxHeartRate }, 150},
+	{"Laps[0].AvgSpeedMps", func(l fitparse.Lap) *float64 { return l.AvgSpeedMps }, 5},
+	{"Laps[0].MaxSpeedMps", func(l fitparse.Lap) *float64 { return l.MaxSpeedMps }, 6},
+}
+
+func TestParseReadsDeviceLapsAndLeavesUnsetLapFieldsNil(t *testing.T) {
 	created := time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
 	data := fitfixture.ValidActivity(1, created, 30)
 
@@ -224,27 +208,7 @@ func TestParseLaps(t *testing.T) {
 	if lap1.ElapsedSeconds != 10 {
 		t.Errorf("Laps[0].ElapsedSeconds = %d, want 10", lap1.ElapsedSeconds)
 	}
-	if lap1.DistanceMeters == nil || *lap1.DistanceMeters != 50 {
-		t.Errorf("Laps[0].DistanceMeters = %v, want 50", lap1.DistanceMeters)
-	}
-	if lap1.AvgPowerWatts == nil || *lap1.AvgPowerWatts != 170 {
-		t.Errorf("Laps[0].AvgPowerWatts = %v, want 170", lap1.AvgPowerWatts)
-	}
-	if lap1.MaxPowerWatts == nil || *lap1.MaxPowerWatts != 220 {
-		t.Errorf("Laps[0].MaxPowerWatts = %v, want 220", lap1.MaxPowerWatts)
-	}
-	if lap1.AvgHeartRate == nil || *lap1.AvgHeartRate != 130 {
-		t.Errorf("Laps[0].AvgHeartRate = %v, want 130", lap1.AvgHeartRate)
-	}
-	if lap1.MaxHeartRate == nil || *lap1.MaxHeartRate != 150 {
-		t.Errorf("Laps[0].MaxHeartRate = %v, want 150", lap1.MaxHeartRate)
-	}
-	if lap1.AvgSpeedMps == nil || *lap1.AvgSpeedMps != 5 {
-		t.Errorf("Laps[0].AvgSpeedMps = %v, want 5", lap1.AvgSpeedMps)
-	}
-	if lap1.MaxSpeedMps == nil || *lap1.MaxSpeedMps != 6 {
-		t.Errorf("Laps[0].MaxSpeedMps = %v, want 6", lap1.MaxSpeedMps)
-	}
+	checkFloatFields(t, lap1, firstLapFields)
 
 	lap2 := act.Laps[1]
 	if lap2.ElapsedSeconds != 20 {
@@ -260,7 +224,30 @@ func TestParseLaps(t *testing.T) {
 	}
 }
 
-func TestParseCorruptedFile(t *testing.T) {
+// floatField names one optional float of a parsed T and the value the fixture wrote into it.
+type floatField[T any] struct {
+	name string
+	got  func(T) *float64
+	want float64
+}
+
+func checkFloatFields[T any](t *testing.T, parsed T, fields []floatField[T]) {
+	t.Helper()
+	for _, f := range fields {
+		if got := f.got(parsed); got == nil || *got != f.want {
+			t.Errorf("%s = %v, want %v", f.name, valueOf(got), f.want)
+		}
+	}
+}
+
+func valueOf(p *float64) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func TestParseTruncatedFileIsRejected(t *testing.T) {
 	created := time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
 	valid := fitfixture.ValidActivity(1, created, 5)
 	corrupted := fitfixture.Truncate(valid)
@@ -271,14 +258,14 @@ func TestParseCorruptedFile(t *testing.T) {
 	}
 }
 
-func TestParseEmptyFile(t *testing.T) {
+func TestParseEmptyInputIsNotAFITFile(t *testing.T) {
 	_, err := fitparse.Parse(nil)
 	if !errors.Is(err, fitparse.ErrNotFITFile) {
 		t.Fatalf("Parse(empty) = %v, want ErrNotFITFile", err)
 	}
 }
 
-func TestParseGarbageNeverPanics(t *testing.T) {
+func TestParseGarbageFailsWithoutPanicking(t *testing.T) {
 	garbage := []byte{0x00, 0x01, 0x02, 0x03, 0xFF, 0xFE, 0xFD, 'A', 'B', 'C'}
 	_, err := fitparse.Parse(garbage)
 	if err == nil {
@@ -289,7 +276,7 @@ func TestParseGarbageNeverPanics(t *testing.T) {
 // A ride on a trainer (#1954): the device's sub-sport says so, or nothing in
 // the file measured a position or a distance. A 0 distance without either
 // is "none", never a ride that went nowhere.
-func TestParseIndoor(t *testing.T) {
+func TestParseRecognisesTrainerRides(t *testing.T) {
 	created := time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC)
 	cases := []struct {
 		name         string
