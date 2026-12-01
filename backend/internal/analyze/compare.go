@@ -7,38 +7,23 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// compareWindowDays is how far back the training-success comparison looks —
-// four weeks, the same block size weekly.go's trend view uses: long enough
-// to smell like a pattern, short enough to still describe how someone
-// trains right now.
+// compareWindowDays is the weekly view's block: long enough for a pattern, short enough to be current.
 const compareWindowDays = 28
 
-// CompareEntry is one opted-in rider's relative training-success change —
-// never an absolute figure like kilometres, on purpose (#642): CTL is
-// already normalised to each rider's own capacity, so "the same percentage
-// jump" means something comparable across two people who train completely
-// different volumes.
+// CompareEntry is a CTL change, never volume: CTL is relative to each rider's own capacity.
 type CompareEntry struct {
 	DisplayName string `json:"display_name"`
 	IsYou       bool   `json:"is_you"`
-	// DeltaCTL is nil when the rider doesn't have four weeks of TSS-based
-	// history yet — an honest absence, not a zero pretending to be a real
-	// answer.
+	// DeltaCTL is nil until the rider has four weeks of TSS history: an absence, not a zero.
 	DeltaCTL *float64 `json:"delta_ctl"`
 }
 
-// CompareResponse is what the comparison endpoint answers. OptedIn is false
-// exactly when the caller themselves hasn't opted in — the view is
-// symmetric: seeing requires being seen, so there is nothing to show a
-// rider who hasn't agreed to that trade.
+// CompareResponse has no entries unless the caller opted in: seeing others requires being seen.
 type CompareResponse struct {
 	OptedIn bool           `json:"opted_in"`
 	Entries []CompareEntry `json:"entries"`
 }
 
-// CompareTrainingSuccess answers "how is everyone's training going" for
-// riders who opted in — relative to each rider's own last four weeks, never
-// as a raw-volume ranking (#642).
 func CompareTrainingSuccess(ctx context.Context, pool *pgxpool.Pool, callerID int64) (CompareResponse, error) {
 	var callerOptedIn bool
 	if err := pool.QueryRow(ctx,
@@ -77,7 +62,6 @@ type compareParticipant struct {
 	name string
 }
 
-// compareParticipants are all riders who opted in to the comparison.
 func compareParticipants(ctx context.Context, pool *pgxpool.Pool) ([]compareParticipant, error) {
 	rows, err := pool.Query(ctx, `SELECT id, display_name FROM users WHERE compare_opt_in = true`)
 	if err != nil {
@@ -96,9 +80,7 @@ func compareParticipants(ctx context.Context, pool *pgxpool.Pool) ([]comparePart
 	return participants, rows.Err()
 }
 
-// Highest improvement first; riders without enough history yet sort to
-// the end regardless of sign — they aren't "behind", they simply don't
-// have an answer.
+// sortByCTLGain puts the highest gain first and riders without history last: no answer is not a bad one.
 func sortByCTLGain(entries []CompareEntry) {
 	sort.SliceStable(entries, func(i, j int) bool {
 		if entries[i].DeltaCTL == nil {
@@ -111,9 +93,7 @@ func sortByCTLGain(entries []CompareEntry) {
 	})
 }
 
-// ctlDelta is how much CTL moved over compareWindowDays — nil when the
-// series doesn't yet span a full window (no TSS-based rides at all, or the
-// rider's first one is more recent than the window).
+// ctlDelta is the CTL change over compareWindowDays, nil until the series spans that window.
 func ctlDelta(series []DayLoad) *float64 {
 	if len(series) == 0 {
 		return nil

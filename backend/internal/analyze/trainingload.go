@@ -12,9 +12,7 @@ const (
 	atlAlpha = 1.0 / 7  // ATL time constant: 7 days
 )
 
-// DayLoad is one day's point in a training-load series: the TSS accrued
-// that day (0 on rest days) plus the resulting CTL/ATL and the TSB the
-// rider had entering the day.
+// DayLoad is one day: its TSS (0 on rest days), the resulting CTL/ATL, and the TSB entering the day.
 type DayLoad struct {
 	Date time.Time `json:"date"` // UTC calendar day, midnight
 	TSS  float64   `json:"tss"`
@@ -23,12 +21,7 @@ type DayLoad struct {
 	TSB  float64   `json:"tsb"`
 }
 
-// TrainingLoad computes the daily CTL/ATL/TSB series for a user, from their
-// first ride with a computed TSS through today (inclusive) — on-the-fly,
-// not materialized (see arch-wff-analyze). Rest days count as TSS=0 and
-// still decay CTL/ATL; that's the normal case, not a special one. TSB for a
-// given day reflects CTL/ATL as of the *previous* day — the form the rider
-// had entering that day, before it's own training stress is absorbed.
+// TrainingLoad runs from the first ride with a TSS through today; rest days count as 0 and still decay.
 func TrainingLoad(ctx context.Context, pool *pgxpool.Pool, userID int64) ([]DayLoad, error) {
 	tssByDay, days, err := loadDailyTSS(ctx, pool, userID)
 	if err != nil {
@@ -43,8 +36,6 @@ func TrainingLoad(ctx context.Context, pool *pgxpool.Pool, userID int64) ([]DayL
 	return computeSeries(tssByDay, firstDay, today), nil
 }
 
-// computeSeries is the pure recursion (no DB access), factored out so it's
-// directly unit-testable against hand-calculated reference sequences.
 func computeSeries(tssByDay map[time.Time]float64, firstDay, lastDay time.Time) []DayLoad {
 	var series []DayLoad
 	var ctl, atl float64
@@ -60,9 +51,7 @@ func computeSeries(tssByDay map[time.Time]float64, firstDay, lastDay time.Time) 
 	return series
 }
 
-// loadDailyTSS sums training_stress_score per UTC calendar day (multiple
-// rides on the same day are combined into one day's load) and returns the
-// sorted list of days that have at least one computed TSS.
+// loadDailyTSS sums the TSS per UTC day and lists the days that have one, in order.
 func loadDailyTSS(ctx context.Context, pool *pgxpool.Pool, userID int64) (map[time.Time]float64, []time.Time, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT (started_at AT TIME ZONE 'UTC')::date AS day, sum(training_stress_score)

@@ -7,15 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Activity computes and persists TSS (and NP/IF where the power path
-// applies) for one activity, writing into the existing
-// activities.normalized_power_watts/intensity_factor/training_stress_score
-// columns (from #547). Power is authoritative whenever it's present: the HR
-// fallback only ever runs for a ride with zero power samples, never as a
-// "better safe than sorry" double-check, and never to paper over a missing
-// FTP (that stays NULL on purpose — see arch-wff-analyze) — a rider with a
-// power meter but no FTP configured should fix that, not silently get a
-// worse HR-based number instead.
+// Activity stores the load: from power if the ride has any (no FTP: NULL on purpose), else from the pulse.
 func Activity(ctx context.Context, pool *pgxpool.Pool, activityID int64) error {
 	var userID int64
 	var movingSeconds int
@@ -45,9 +37,7 @@ func Activity(ctx context.Context, pool *pgxpool.Pool, activityID int64) error {
 
 // storePowerLoad writes the ride's power curve and, with an FTP, its NP, IF and TSS.
 func storePowerLoad(ctx context.Context, pool *pgxpool.Pool, activityID int64, powerWatts []float64, movingSeconds int, ftpWatts *int) error {
-	// Independent of FTP: a power curve is raw sustained output, and
-	// #594 means to estimate FTP FROM it — it can't itself wait on one
-	// already being configured (#592).
+	// Before the FTP check: the curve is raw output, and FTP estimates are derived from it.
 	if err := ComputePowerCurve(ctx, pool, activityID); err != nil {
 		return err
 	}
@@ -72,21 +62,15 @@ func storePowerLoad(ctx context.Context, pool *pgxpool.Pool, activityID int64, p
 
 // storeHeartRateLoad writes IF and TSS from the pulse trace, on the rider's own or an assumed threshold.
 func storeHeartRateLoad(ctx context.Context, pool *pgxpool.Pool, activityID, userID int64, lthrBpm, birthYear *int) error {
-	// The same threshold the zones use (#1955): the rider's own, else the
-	// stand-in from the hardest plausible pulse, so a ride on a trainer counts
-	// towards fitness before anyone entered a threshold. Assumed marks it, and
-	// the pages say "geschätzt".
-	// ponytail: an assumed load follows a new hardest pulse only at the next
-	// start (RecomputeHeartRateLoad) or profile save; recompute the rider's
-	// assumed rides on upload if that gap ever shows.
+	// ponytail: assumed loads see a new max pulse only at start or profile save; else recompute on upload.
 	observedMax, err := ObservedMax(ctx, pool, userID)
 	if err != nil {
 		return err
 	}
+	// The zones' threshold, so a trainer ride counts towards fitness before the rider entered one.
 	lthr, assumed := EffectiveLTHR(lthrBpm, observedMax, birthYear)
 	if lthr == nil {
-		// No threshold any more to assume one from: an earlier assumed load
-		// would be a number nothing stands behind.
+		// Without a threshold to assume, an earlier assumed load would have nothing behind it.
 		_, err := pool.Exec(ctx, `
 			UPDATE activities SET intensity_factor = NULL, training_stress_score = NULL, tss_assumed = false
 			WHERE id = $1 AND tss_assumed`, activityID)
@@ -115,9 +99,7 @@ func storeHeartRateLoad(ctx context.Context, pool *pgxpool.Pool, activityID, use
 	return err
 }
 
-// loadHeartRateTrace reads the pulse readings with the stretch of time each one
-// stands for — the gap to the previous sample, with stops dropped. The first
-// reading of a ride covers nothing, because n samples describe n-1 intervals.
+// loadHeartRateTrace pairs readings with the gap since the previous one; stops and the first are dropped.
 func loadHeartRateTrace(ctx context.Context, pool *pgxpool.Pool, activityID int64) ([]HRPoint, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT heart_rate, extract(epoch FROM time - lag(time) OVER (ORDER BY time))
@@ -146,16 +128,7 @@ func loadHeartRateTrace(ctx context.Context, pool *pgxpool.Pool, activityID int6
 	return trace, rows.Err()
 }
 
-// RecomputeHeartRateLoad rewrites the training load of every ride that was
-// scored from heart rate. It exists because the formula behind those numbers
-// changed (#622): leaving old rides on the old one would put an invisible step
-// in the fitness curve at the day of the upgrade, which reads as a training
-// event that never happened. Power-based rides are left alone — their formula
-// is unchanged, and recomputing them would be work for an identical result.
-//
-// ponytail: runs on every start and rescans the samples of every HR ride. One
-// aggregate query per ride, a few hundred rides for a rider with years of
-// history. Add a marker column if boot time ever becomes noticeable.
+// RecomputeHeartRateLoad rescores every heart-rate ride, so a formula change leaves no step in fitness.
 func RecomputeHeartRateLoad(ctx context.Context, pool *pgxpool.Pool) error {
 	rows, err := pool.Query(ctx, `
 		SELECT id FROM activities
@@ -177,6 +150,7 @@ func RecomputeHeartRateLoad(ctx context.Context, pool *pgxpool.Pool) error {
 		return err
 	}
 
+	// ponytail: rescans every heart-rate ride on each start; add a marker column if boot time shows.
 	for _, id := range ids {
 		if err := Activity(ctx, pool, id); err != nil {
 			return fmt.Errorf("activity %d: %w", id, err)
@@ -185,9 +159,7 @@ func RecomputeHeartRateLoad(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-// loadSampleFloats reads a single non-null numeric column from samples,
-// ordered by time. column is always a fixed internal string (power_watts or
-// heart_rate), never user input.
+// loadSampleFloats reads one non-null sample column by time; column is a fixed name, never user input.
 func loadSampleFloats(ctx context.Context, pool *pgxpool.Pool, activityID int64, column string) ([]float64, error) {
 	rows, err := pool.Query(ctx,
 		`SELECT `+column+` FROM samples WHERE activity_id = $1 AND `+column+` IS NOT NULL ORDER BY time`,

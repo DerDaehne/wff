@@ -2,43 +2,19 @@ package analyze
 
 import "fmt"
 
-// "How much did I burn?" is one of the first questions a recreational rider
-// asks, and with a pulse trace it is answerable (#625).
-//
-// The estimate follows Keytel et al., Journal of Sports Sciences 2005 — a
-// regression of energy expenditure on heart rate, body weight, age and sex,
-// fitted on treadmill and cycle-ergometer work. It is the approximation bike
-// computers and watches use too.
-//
-// Two properties matter for how it is used here:
-//   - It is linear in heart rate, so integrating over the trace gives exactly
-//     the same answer as using the ride's average. Unlike the training load
-//     (#622) there is nothing to gain from the sample-by-sample route.
-//   - It was fitted on people who were exercising. Below roughly 90 bpm it
-//     leaves the range it was built for and starts returning negative numbers,
-//     so there is a floor rather than a clamp: a figure that came out of an
-//     extrapolation is not worth showing.
-
-// Sex values, as stored. The set has two entries because the source publishes
-// two coefficient sets, not because the app has an opinion — anything else,
-// including nothing, means no calorie estimate.
+// Sex values as stored: the formula has two coefficient sets; anything else means no calorie estimate.
 const (
 	SexMale   = "male"
 	SexFemale = "female"
 )
 
 const (
-	// caloriesMinHeartRate is where the regression leaves the range it was
-	// fitted in. Coasting downhill at 80 bpm is not burning negative energy.
+	// caloriesMinHeartRate: below it the regression leaves its fitted range and turns negative.
 	caloriesMinHeartRate = 90
-	// kjPerKcal converts the formula's kilojoules into the unit on the label of
-	// every food packet.
-	kjPerKcal = 4.184
+	kjPerKcal            = 4.184
 )
 
-// Calories estimates the energy a ride cost, in kcal. The bool is false
-// whenever an input is missing or out of the range the formula covers — the
-// caller shows nothing then, rather than a number built on a guess.
+// Calories estimates a ride's kcal by Keytel et al. (2005); false when an input is missing or out of range.
 func Calories(avgHeartRateBpm float64, seconds int, weightKg float64, age int, sex string) (int, bool) {
 	if avgHeartRateBpm < caloriesMinHeartRate || seconds <= 0 || weightKg <= 0 || age <= 0 {
 		return 0, false
@@ -61,8 +37,7 @@ func Calories(avgHeartRateBpm float64, seconds int, weightKg float64, age int, s
 	return int(kcal + 0.5), true
 }
 
-// calories is the ride's energy estimate, over moving time rather than elapsed:
-// standing at a traffic light is not what cost the calories.
+// calories uses the average pulse, exact for this linear formula, over moving time: stops burn nothing.
 func (f RideFacts) calories() (kcal, age int, ok bool) {
 	age, ok = f.ageAtRide()
 	if !ok || f.AvgHeartRate == nil || f.WeightKg == nil || f.Sex == nil {
@@ -72,9 +47,7 @@ func (f RideFacts) calories() (kcal, age int, ok bool) {
 	return kcal, age, ok
 }
 
-// caloriesStatement says the number and, in the same breath, how firm it is.
-// A pulse-derived calorie figure is an estimate wearing the clothes of a
-// measurement, and a rider who plans their eating around it should know that.
+// caloriesStatement calls the figure an estimate: riders plan their eating around it.
 func caloriesStatement(kcal int, age int) Statement {
 	return Statement{
 		Text: fmt.Sprintf("Diese Fahrt hat dich etwa %d Kilokalorien gekostet. Das ist eine "+

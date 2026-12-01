@@ -7,20 +7,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// powerCurveDurations are the standard windows a power curve is read at —
-// 5 s (sprint), 30 s, 1/5/10/20 min (the window FTP estimates come from,
-// #594), 60 min. Fixed and few on purpose: a curve at every second would be
-// noise nobody reads, and these are the durations riders and coaches
-// actually compare.
+// powerCurveDurations are the few windows riders and coaches compare; 20 min feeds the FTP estimate.
 var powerCurveDurations = []int{5, 30, 60, 300, 600, 1200, 3600}
 
-// ComputePowerCurve stores this ride's best average power for each standard
-// duration (#592) — independent of whether FTP is configured, unlike NP/IF/
-// TSS: a power curve is raw sustained output, and #594 means to derive an
-// FTP estimate FROM it, so it cannot itself require one already being set.
-//
-// A ride shorter than a given window simply has no point for it — not an
-// error, just one fewer row. A ride with no power data at all writes nothing.
+// ComputePowerCurve stores the best average per duration the ride covers, FTP or not; no power, no rows.
 func ComputePowerCurve(ctx context.Context, pool *pgxpool.Pool, activityID int64) error {
 	powers, _, times, err := loadEffortSamples(ctx, pool, activityID)
 	if err != nil {
@@ -55,14 +45,10 @@ func ComputePowerCurve(ctx context.Context, pool *pgxpool.Pool, activityID int64
 	return nil
 }
 
-// DefaultPowerCurveDuration is the lens the trend view opens on — 20
-// minutes, the same window the FTP estimate (#609) and #594 read.
+// DefaultPowerCurveDuration is 20 minutes, the window the FTP estimate reads.
 const DefaultPowerCurveDuration = 1200
 
-// ValidPowerCurveDuration reports whether seconds is one of the fixed
-// windows ComputePowerCurve actually wrote — anything else can never have a
-// row, so the handler falls back rather than running a query that always
-// comes back empty.
+// ValidPowerCurveDuration: any other duration has no rows, so the handler falls back instead of querying.
 func ValidPowerCurveDuration(seconds int) bool {
 	for _, d := range powerCurveDurations {
 		if d == seconds {
@@ -72,20 +58,13 @@ func ValidPowerCurveDuration(seconds int) bool {
 	return false
 }
 
-// PowerCurveHistory is one ride's power-curve value at a chosen duration —
-// the trend view (#593) reads the same figure ComputePowerCurve stored,
-// across rides instead of within one.
 type PowerCurveHistory struct {
 	ActivityID int64     `json:"activity_id"`
 	StartedAt  time.Time `json:"started_at"`
 	Watts      int       `json:"watts"`
 }
 
-// PowerCurveOverTime is a rider's history at one fixed duration, oldest
-// first — "is my 20-minute power going up" answered by the ride-by-ride
-// figures themselves (natural day-to-day variance included), not a
-// monotonic best-ever ratchet that would hide a real regression behind an
-// old high.
+// PowerCurveOverTime is each ride's own figure, oldest first, not a best-ever ratchet that hides a decline.
 func PowerCurveOverTime(ctx context.Context, pool *pgxpool.Pool, userID int64, durationSeconds int) ([]PowerCurveHistory, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT a.id, a.started_at, p.watts
