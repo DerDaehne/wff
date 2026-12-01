@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func TestEnrichmentPollInterval(t *testing.T) {
+func TestEnrichmentPollIntervalIsHourlyUnlessSetToAValidDuration(t *testing.T) {
 	t.Cleanup(func() { os.Unsetenv("ENRICHMENT_POLL_INTERVAL") })
 
 	os.Unsetenv("ENRICHMENT_POLL_INTERVAL")
