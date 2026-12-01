@@ -132,49 +132,11 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
 	}
-	if body.FTPWatts != nil && *body.FTPWatts <= 0 {
-		http.Error(w, "ftp_watts must be positive", http.StatusBadRequest)
+	if refusal := settingsRefusal(body); refusal != "" {
+		http.Error(w, refusal, http.StatusBadRequest)
 		return
 	}
-	if body.LTHRBpm != nil && *body.LTHRBpm <= 0 {
-		http.Error(w, "lthr_bpm must be positive", http.StatusBadRequest)
-		return
-	}
-	// A plausibility range, not a validation of the person: it exists to catch
-	// grams entered as kilograms, which would make every W/kg figure absurd.
-	if body.WeightKg != nil && (*body.WeightKg < 20 || *body.WeightKg > 300) {
-		http.Error(w, "weight_kg must be between 20 and 300", http.StatusBadRequest)
-		return
-	}
-	if body.PrimaryMetric != nil && !allowedMetrics[*body.PrimaryMetric] {
-		http.Error(w, "unknown primary_metric", http.StatusBadRequest)
-		return
-	}
-	// A window wide enough for anybody who rides a bike, narrow enough to catch
-	// a mistyped year — which would otherwise feed a confident wrong number
-	// into the calorie estimate.
-	if body.BirthYear != nil && (*body.BirthYear < 1900 || *body.BirthYear > time.Now().Year()-10) {
-		http.Error(w, "birth_year is out of range", http.StatusBadRequest)
-		return
-	}
-	if body.Sex != nil && !allowedSexes[*body.Sex] {
-		http.Error(w, "unknown sex", http.StatusBadRequest)
-		return
-	}
-
-	if _, err := h.pool.Exec(r.Context(), `
-		UPDATE users SET
-			ftp_watts = COALESCE($2, ftp_watts),
-			lthr_bpm = COALESCE($3, lthr_bpm),
-			weight_kg = COALESCE($4, weight_kg),
-			primary_metric = COALESCE($5, primary_metric),
-			birth_year = COALESCE($6, birth_year),
-			sex = COALESCE($7, sex),
-			compare_opt_in = COALESCE($8, compare_opt_in)
-		WHERE id = $1`,
-		userID, body.FTPWatts, body.LTHRBpm, body.WeightKg, body.PrimaryMetric,
-		body.BirthYear, body.Sex, body.CompareOptIn,
-	); err != nil {
+	if err := h.saveSettings(r.Context(), userID, body); err != nil {
 		http.Error(w, "could not update settings", http.StatusInternalServerError)
 		return
 	}
@@ -192,6 +154,47 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.get(w, r)
+}
+
+// settingsRefusal is why a PATCH is refused, or "" when every field sent is plausible.
+func settingsRefusal(body settings) string {
+	switch {
+	case body.FTPWatts != nil && *body.FTPWatts <= 0:
+		return "ftp_watts must be positive"
+	case body.LTHRBpm != nil && *body.LTHRBpm <= 0:
+		return "lthr_bpm must be positive"
+	// A plausibility range, not a validation of the person: it exists to catch
+	// grams entered as kilograms, which would make every W/kg figure absurd.
+	case body.WeightKg != nil && (*body.WeightKg < 20 || *body.WeightKg > 300):
+		return "weight_kg must be between 20 and 300"
+	case body.PrimaryMetric != nil && !allowedMetrics[*body.PrimaryMetric]:
+		return "unknown primary_metric"
+	// A window wide enough for anybody who rides a bike, narrow enough to catch
+	// a mistyped year — which would otherwise feed a confident wrong number
+	// into the calorie estimate.
+	case body.BirthYear != nil && (*body.BirthYear < 1900 || *body.BirthYear > time.Now().Year()-10):
+		return "birth_year is out of range"
+	case body.Sex != nil && !allowedSexes[*body.Sex]:
+		return "unknown sex"
+	}
+	return ""
+}
+
+func (h *Handlers) saveSettings(ctx context.Context, userID int64, body settings) error {
+	_, err := h.pool.Exec(ctx, `
+		UPDATE users SET
+			ftp_watts = COALESCE($2, ftp_watts),
+			lthr_bpm = COALESCE($3, lthr_bpm),
+			weight_kg = COALESCE($4, weight_kg),
+			primary_metric = COALESCE($5, primary_metric),
+			birth_year = COALESCE($6, birth_year),
+			sex = COALESCE($7, sex),
+			compare_opt_in = COALESCE($8, compare_opt_in)
+		WHERE id = $1`,
+		userID, body.FTPWatts, body.LTHRBpm, body.WeightKg, body.PrimaryMetric,
+		body.BirthYear, body.Sex, body.CompareOptIn,
+	)
+	return err
 }
 
 func (h *Handlers) recomputeMissingTSS(ctx context.Context, userID int64) {
