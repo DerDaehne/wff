@@ -1,31 +1,16 @@
 package bikes_test
 
-// End-to-end test against a real Postgres instance and a real HTTP server,
-// reusing the passkey-login pattern from #551. Skipped if DATABASE_URL is
-// unset — see backend/README.md for the scratch-cluster invocation.
-
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
-	"net"
 	"net/http"
-	"net/http/cookiejar"
-	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/DerDaehne/wff/internal/activities"
-	"github.com/DerDaehne/wff/internal/auth"
-	"github.com/DerDaehne/wff/internal/bikes"
-	"github.com/DerDaehne/wff/internal/db"
 	"github.com/DerDaehne/wff/internal/fitparse/fitfixture"
-	"github.com/DerDaehne/wff/internal/openmeteo"
-	"github.com/descope/virtualwebauthn"
 )
 
 type bike struct {
@@ -42,104 +27,75 @@ type bike struct {
 	AvgSpeedKmh         float64    `json:"avg_speed_kmh"`
 }
 
-func TestBikesLifecycle(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
+// garage is one rider's bikes as the lifecycle steps create and change them.
+type garage struct {
+	srv          *testServer
+	client       *http.Client
+	stamp        int64
+	gravel, road bike
+}
+
+// step is one named part of the lifecycle; runSteps stops at the first failure because each builds on the last.
+type step struct {
+	name string
+	run  func(*testing.T, *garage)
+}
+
+func runSteps(t *testing.T, g *garage, steps []step) {
+	t.Helper()
+	for _, s := range steps {
+		if !t.Run(s.name, func(t *testing.T) { s.run(t, g) }) {
+			return
+		}
 	}
+}
 
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer pool.Close()
-
-	listener, err := net.Listen("tcp", "localhost:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	server := httptest.NewUnstartedServer(nil)
-	server.Listener.Close()
-	server.Listener = listener
-
-	os.Setenv("WEBAUTHN_RPID", "localhost")
-	os.Setenv("WEBAUTHN_ORIGIN", "http://"+listener.Addr().String())
-	os.Setenv("COOKIE_SECURE", "false")
-
-	wa, err := auth.NewWebAuthn()
-	if err != nil {
-		t.Fatalf("NewWebAuthn: %v", err)
-	}
-
-	weatherServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"hourly":{"time":[],"temperature_2m":[],"wind_speed_10m":[],"wind_direction_10m":[],"precipitation":[]}}`))
-	}))
-	defer weatherServer.Close()
-
-	mux := http.NewServeMux()
-	auth.NewHandlers(pool, wa).Register(mux)
-	activities.NewHandlers(pool, t.TempDir(), openmeteo.New(weatherServer.URL)).Register(mux)
-	bikes.NewHandlers(pool).Register(mux)
-	server.Config.Handler = mux
-	server.Start()
-	defer server.Close()
-
-	rp := virtualwebauthn.RelyingParty{Name: "WFF", ID: "localhost", Origin: server.URL}
+func TestBikesTrackRidesChainWearAndTheActiveBikeUntilRetirement(t *testing.T) {
+	srv := startTestServer(t)
 	stamp := time.Now().UnixNano()
-	username := fmt.Sprintf("bikes-test-%d", stamp)
+	g := &garage{srv: srv, stamp: stamp, client: srv.registerRider(t, fmt.Sprintf("bikes-test-%d", stamp), "Bikes Test")}
+	runSteps(t, g, []step{
+		{"a rider's first bike becomes active", firstBikeBecomesActive},
+		{"a second bike leaves the first one active", secondBikeLeavesTheFirstActive},
+		{"an uploaded ride counts towards the active bike only, with consistent totals", rideCountsOnTheActiveBike},
+		{"the chain falls due below its interval once the bike has distance", chainFallsDueWithDistance},
+		{"marking the chain replaced resets it to the full interval", chainReplacedResetsTheInterval},
+		{"activating another bike moves the active status to it", activatingMovesTheActiveStatus},
+		{"retiring the active bike clears its active status", retiringClearsTheActiveStatus},
+		{"a retired bike refuses to be activated", retiredBikeRefusesActivation},
+		{"another rider cannot activate this rider's bike", anotherRiderCannotActivate},
+	})
+}
 
-	token, err := auth.CreateInvite(ctx, pool, username, "Bikes Test")
-	if err != nil {
-		t.Fatalf("CreateInvite: %v", err)
-	}
-	jar, _ := cookiejar.New(nil)
-	client := &http.Client{Jar: jar}
-
-	attestationBody := getBody(t, client, server.URL+"/auth/invite/"+token, http.StatusOK)
-	attestationOptions, err := virtualwebauthn.ParseAttestationOptions(attestationBody)
-	if err != nil {
-		t.Fatalf("ParseAttestationOptions: %v", err)
-	}
-	authenticator := virtualwebauthn.NewAuthenticator()
-	credential := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
-	attestationResponse := virtualwebauthn.CreateAttestationResponse(rp, authenticator, credential, *attestationOptions)
-	postJSON(t, client, server.URL+"/auth/invite/"+token, attestationResponse, http.StatusCreated)
-
-	// A rider's first bike becomes active automatically.
-	gravel := createBike(t, client, server.URL, "Gravelbike")
-	if !gravel.Active {
+func firstBikeBecomesActive(t *testing.T, g *garage) {
+	g.gravel = createBike(t, g.client, g.srv.url, "Gravelbike")
+	if !g.gravel.Active {
 		t.Fatal("first bike created was not made active automatically")
 	}
+}
 
-	// A second bike must NOT steal active status from the first.
-	road := createBike(t, client, server.URL, "Rennrad")
-	if road.Active {
+func secondBikeLeavesTheFirstActive(t *testing.T, g *garage) {
+	g.road = createBike(t, g.client, g.srv.url, "Rennrad")
+	if g.road.Active {
 		t.Fatal("second bike was made active automatically — should have left the first one alone")
 	}
+}
 
-	// Upload a ride: it must attach to the currently active bike (Gravelbike).
+func rideCountsOnTheActiveBike(t *testing.T, g *garage) {
 	created := time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
-	validFIT := fitfixture.ValidActivity(313131, created, 10)
-	if _, status := doUploadMultipart(t, client, server.URL, validFIT); status != http.StatusCreated {
+	if _, status := doUploadMultipart(t, g.client, g.srv.url, fitfixture.ValidActivity(313131, created, 10)); status != http.StatusCreated {
 		t.Fatalf("upload: status = %d", status)
 	}
 
-	list := listBikes(t, client, server.URL)
-	gravelAfter := findBike(t, list, gravel.ID)
+	list := listBikes(t, g.client, g.srv.url)
+	gravelAfter := findBike(t, list, g.gravel.ID)
 	if gravelAfter.DistanceKm <= 0 {
 		t.Errorf("Gravelbike distance_km = %v, want > 0 after a ride was uploaded to it", gravelAfter.DistanceKm)
 	}
-	roadAfter := findBike(t, list, road.ID)
+	roadAfter := findBike(t, list, g.road.ID)
 	if roadAfter.DistanceKm != 0 {
 		t.Errorf("Rennrad distance_km = %v, want 0 — the ride went to the active bike, not this one", roadAfter.DistanceKm)
 	}
-
-	// Comparison aggregates (#731): the untouched bike stays at zero across
-	// the board, the ridden one reflects the upload with an internally
-	// consistent avg speed — checked against the ridden bike's own numbers
-	// rather than a hardcoded fixture value, since what matters here is the
-	// unit conversion (distance/time), not the fixture's exact speed.
 	if roadAfter.RideCount != 0 || roadAfter.MovingSeconds != 0 || roadAfter.AvgSpeedKmh != 0 {
 		t.Errorf("untouched Rennrad aggregates = %+v, want all zero", roadAfter)
 	}
@@ -149,45 +105,49 @@ func TestBikesLifecycle(t *testing.T) {
 	if gravelAfter.MovingSeconds <= 0 {
 		t.Errorf("Gravelbike moving_seconds = %d, want > 0", gravelAfter.MovingSeconds)
 	}
+	// Checked against the bike's own figures: what matters is the unit conversion, not the fixture's speed.
 	wantAvgSpeed := gravelAfter.DistanceKm / (float64(gravelAfter.MovingSeconds) / 3600.0)
 	if got, want := gravelAfter.AvgSpeedKmh, wantAvgSpeed; got < want-0.01 || got > want+0.01 {
 		t.Errorf("Gravelbike avg_speed_kmh = %v, want ≈ %v (distance_km/moving_hours)", got, want)
 	}
+}
 
-	// Chain due shrinks below the default interval once there's real distance.
+func chainFallsDueWithDistance(t *testing.T, g *garage) {
+	gravelAfter := findBike(t, listBikes(t, g.client, g.srv.url), g.gravel.ID)
 	if gravelAfter.ChainDueKm >= gravelAfter.ChainIntervalKm {
 		t.Errorf("ChainDueKm = %v, want less than the interval (%v) once the bike has ridden distance",
 			gravelAfter.ChainDueKm, gravelAfter.ChainIntervalKm)
 	}
+}
 
-	// Marking the chain replaced resets the counter back up to the full interval.
-	afterChainChange := patchAction(t, client, server.URL, gravel.ID, "chain-replaced")
-	gravelReset := findBike(t, afterChainChange, gravel.ID)
+func chainReplacedResetsTheInterval(t *testing.T, g *garage) {
+	gravelReset := findBike(t, patchAction(t, g.client, g.srv.url, g.gravel.ID, "chain-replaced"), g.gravel.ID)
 	if got, want := gravelReset.ChainDueKm, gravelReset.ChainIntervalKm; got < want-0.01 || got > want+0.01 {
 		t.Errorf("ChainDueKm after chain-replaced = %v, want ≈ %v (the full interval)", got, want)
 	}
+}
 
-	// Switching the active bike moves it to the other one.
-	afterActivate := patchAction(t, client, server.URL, road.ID, "activate")
-	roadNowActive := findBike(t, afterActivate, road.ID)
-	gravelNowInactive := findBike(t, afterActivate, gravel.ID)
+func activatingMovesTheActiveStatus(t *testing.T, g *garage) {
+	afterActivate := patchAction(t, g.client, g.srv.url, g.road.ID, "activate")
+	roadNowActive := findBike(t, afterActivate, g.road.ID)
+	gravelNowInactive := findBike(t, afterActivate, g.gravel.ID)
 	if !roadNowActive.Active || gravelNowInactive.Active {
 		t.Fatalf("activate did not switch the active bike: road=%v gravel=%v", roadNowActive.Active, gravelNowInactive.Active)
 	}
+}
 
-	// Retiring the active bike clears active status rather than leaving new
-	// uploads pointed at a bike no longer in the rotation.
-	afterRetire := patchBike(t, client, server.URL, road.ID, map[string]any{"retired": true})
-	roadRetired := findBike(t, afterRetire, road.ID)
+func retiringClearsTheActiveStatus(t *testing.T, g *garage) {
+	roadRetired := findBike(t, patchBike(t, g.client, g.srv.url, g.road.ID, map[string]any{"retired": true}), g.road.ID)
 	if roadRetired.RetiredAt == nil {
 		t.Fatal("retired bike has no retired_at set")
 	}
 	if roadRetired.Active {
 		t.Fatal("a retired bike is still marked active")
 	}
+}
 
-	// A retired bike must refuse to be reactivated.
-	resp, err := client.Post(fmt.Sprintf("%s/api/bikes/%d/activate", server.URL, road.ID), "application/json", nil)
+func retiredBikeRefusesActivation(t *testing.T, g *garage) {
+	resp, err := g.client.Post(fmt.Sprintf("%s/api/bikes/%d/activate", g.srv.url, g.road.ID), "application/json", nil)
 	if err != nil {
 		t.Fatalf("POST activate: %v", err)
 	}
@@ -195,25 +155,11 @@ func TestBikesLifecycle(t *testing.T) {
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("activating a retired bike: status = %d, want 400", resp.StatusCode)
 	}
+}
 
-	// Another rider cannot touch this rider's bikes.
-	otherToken, err := auth.CreateInvite(ctx, pool, fmt.Sprintf("bikes-other-%d", stamp), "Other Rider")
-	if err != nil {
-		t.Fatalf("CreateInvite (other): %v", err)
-	}
-	otherJar, _ := cookiejar.New(nil)
-	otherClient := &http.Client{Jar: otherJar}
-	otherAttestationBody := getBody(t, otherClient, server.URL+"/auth/invite/"+otherToken, http.StatusOK)
-	otherOptions, err := virtualwebauthn.ParseAttestationOptions(otherAttestationBody)
-	if err != nil {
-		t.Fatalf("ParseAttestationOptions (other): %v", err)
-	}
-	otherAuthenticator := virtualwebauthn.NewAuthenticator()
-	otherCredential := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
-	otherResponse := virtualwebauthn.CreateAttestationResponse(rp, otherAuthenticator, otherCredential, *otherOptions)
-	postJSON(t, otherClient, server.URL+"/auth/invite/"+otherToken, otherResponse, http.StatusCreated)
-
-	otherResp, err := otherClient.Post(fmt.Sprintf("%s/api/bikes/%d/activate", server.URL, gravel.ID), "application/json", nil)
+func anotherRiderCannotActivate(t *testing.T, g *garage) {
+	otherClient := g.srv.registerRider(t, fmt.Sprintf("bikes-other-%d", g.stamp), "Other Rider")
+	otherResp, err := otherClient.Post(fmt.Sprintf("%s/api/bikes/%d/activate", g.srv.url, g.gravel.ID), "application/json", nil)
 	if err != nil {
 		t.Fatalf("POST activate as other rider: %v", err)
 	}
