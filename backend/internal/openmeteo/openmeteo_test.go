@@ -19,7 +19,7 @@ func hour(t *testing.T, s string) time.Time {
 	return ts.UTC()
 }
 
-func TestFetchMultiLocation(t *testing.T) {
+func TestFetchReturnsEachLocationsHourInRequestOrder(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`[
@@ -53,7 +53,7 @@ func TestFetchMultiLocation(t *testing.T) {
 	}
 }
 
-func TestFetchSingleLocationObjectShape(t *testing.T) {
+func TestFetchAcceptsTheSingleLocationObject(t *testing.T) {
 	// Open-Meteo returns a bare JSON object (not an array) when only one
 	// location is requested — the client must handle both response shapes.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +73,7 @@ func TestFetchSingleLocationObjectShape(t *testing.T) {
 	}
 }
 
-func TestFetchHourNotYetAvailable(t *testing.T) {
+func TestFetchLeavesAnHourNotYetInTheArchiveAllNil(t *testing.T) {
 	// ERA5 has ~5 day ingest lag: null entries are the normal case for a
 	// recently recorded ride, not an error.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +94,7 @@ func TestFetchHourNotYetAvailable(t *testing.T) {
 	}
 }
 
-func TestFetchServerError(t *testing.T) {
+func TestFetchFailsOnServerError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte("internal error"))
@@ -109,7 +109,7 @@ func TestFetchServerError(t *testing.T) {
 	}
 }
 
-func TestFetchNetworkFailure(t *testing.T) {
+func TestFetchFailsWhenServerIsUnreachable(t *testing.T) {
 	// Point at a server that's immediately closed, so the connection is
 	// refused — simulates a real network-level failure, not an HTTP error.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
