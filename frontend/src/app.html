@@ -2,28 +2,13 @@
 <html lang="de">
 	<head>
 		<meta charset="utf-8" />
-		<!-- viewport-fit=cover is what makes env(safe-area-inset-*) report real
-		     values. Without it they are always 0 and the bottom nav sits under
-		     the phone's gesture bar no matter what the CSS asks for (#615). -->
+		<!-- viewport-fit=cover makes env(safe-area-inset-*) real; without it the nav sits under the gesture bar. -->
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="text-scale" content="scale" />
-		<!-- Colours the Android status bar / iOS Safari toolbar to match the
-		     actual page background instead of a static brand colour — the
-		     manifest's theme_color (vite.config.ts) can't react to
-		     prefers-color-scheme, so without this the status bar stayed the old
-		     pre-Nocturne teal regardless of which scheme was actually showing.
-		     True transparency isn't offered by either platform (the bar always
-		     paints an opaque colour); matching --rk-bg exactly is what makes
-		     it read as "gone" instead of as a colour of its own. Two tags, not
-		     one dynamic value: the browser itself picks the matching one before
-		     any CSS or JS runs, so there's no flash of the wrong colour. The
-		     values are Rekta's --rk-bg per theme (warm neutrals, after 0.6.0):
-		     after a Rekta update that moves bg, change them here and in the
-		     manifest (Rekta feedback kabai #1948). -->
+		<!-- Rekta's --rk-bg per scheme, chosen before CSS loads; a new Rekta bg goes here and into the manifest. -->
 		<meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf8f4" />
 		<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1916" />
-		<!-- In the static HTML, not in svelte:head: without server rendering the
-		     browser would ask for /favicon.ico before any script runs. -->
+		<!-- Here, not in svelte:head: without SSR the browser would ask for /favicon.ico before any script runs. -->
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" />
 		%sveltekit.head%
 	</head>
