@@ -2,25 +2,33 @@ package analyze
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// comparedNames are this test's riders; unique, because other opted-in users in the database are compared too.
+type comparedNames struct{ rising, noHistory, notParticipating string }
+
 func TestCompareTrainingSuccessRespectsOptIn(t *testing.T) {
 	ctx, pool := openTestDatabase(t)
+	stamp := time.Now().UnixNano()
+	names := comparedNames{fmt.Sprintf("Rising %d", stamp), fmt.Sprintf("NoHistory %d", stamp),
+		fmt.Sprintf("NotParticipating %d", stamp)}
 
 	// A big effort five weeks ago has decayed and a bigger one recently pushes CTL up: a real rising trend.
-	rising := insertComparedRider(t, ctx, pool, "Rising", true)
+	rising := insertComparedRider(t, ctx, pool, names.rising, true)
 	insertRideWithTSS(t, ctx, pool, rising, 35, 60)
 	insertRideWithTSS(t, ctx, pool, rising, 1, 120)
 
 	// Opted in, but never ridden with a computed TSS — honest nil, not zero.
-	insertComparedRider(t, ctx, pool, "NoHistory", true)
+	insertComparedRider(t, ctx, pool, names.noHistory, true)
 
 	// Never opted in: appears to nobody and, in its own request, sees nobody.
-	notParticipating := insertComparedRider(t, ctx, pool, "NotParticipating", false)
+	notParticipating := insertComparedRider(t, ctx, pool, names.notParticipating, false)
 	insertRideWithTSS(t, ctx, pool, notParticipating, 35, 200)
 	insertRideWithTSS(t, ctx, pool, notParticipating, 1, 200)
 
@@ -42,47 +50,43 @@ func TestCompareTrainingSuccessRespectsOptIn(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CompareTrainingSuccess: %v", err)
 		}
-		checkOptedInRidersSeeEachOther(t, result)
+		checkOptedInRidersSeeEachOther(t, result, names)
 	})
 }
 
-// checkOptedInRidersSeeEachOther checks the comparison the rider "Rising" gets.
-func checkOptedInRidersSeeEachOther(t *testing.T, result CompareResponse) {
+// checkOptedInRidersSeeEachOther checks the comparison the rising rider gets, looking only at this test's riders.
+func checkOptedInRidersSeeEachOther(t *testing.T, result CompareResponse, names comparedNames) {
 	t.Helper()
 	if !result.OptedIn {
 		t.Fatal("OptedIn = false for a rider who did opt in")
 	}
-	if len(result.Entries) != 2 {
-		t.Fatalf("Entries = %v, want exactly the 2 opted-in riders", result.Entries)
+	own := entriesNamed(result.Entries, names.rising, names.noHistory, names.notParticipating)
+	if len(own) != 2 || own[0].DisplayName != names.rising || own[1].DisplayName != names.noHistory {
+		t.Fatalf("this test's entries = %v, want the rising rider, then the one without history (nil sorts last)", own)
 	}
+	if !own[0].IsYou {
+		t.Errorf("the rising rider's own entry = %+v, want IsYou true", own[0])
+	}
+	if own[0].DeltaCTL == nil || *own[0].DeltaCTL <= 0 {
+		t.Errorf("the rising rider's delta = %v, want a positive number (CTL rose)", own[0].DeltaCTL)
+	}
+	if own[1].IsYou {
+		t.Errorf("the entry without history = %+v, want IsYou false", own[1])
+	}
+	if own[1].DeltaCTL != nil {
+		t.Errorf("the entry without history has delta %v, want nil — no TSS-based rides at all", *own[1].DeltaCTL)
+	}
+}
 
-	byName := map[string]CompareEntry{}
-	for _, e := range result.Entries {
-		byName[e.DisplayName] = e
+// entriesNamed keeps the entries with one of the names, in the order the comparison sorted them.
+func entriesNamed(entries []CompareEntry, names ...string) []CompareEntry {
+	var kept []CompareEntry
+	for _, e := range entries {
+		if slices.Contains(names, e.DisplayName) {
+			kept = append(kept, e)
+		}
 	}
-	if _, ok := byName["NotParticipating"]; ok {
-		t.Error("a non-participant appeared in an opted-in rider's comparison")
-	}
-
-	risingEntry, ok := byName["Rising"]
-	if !ok || !risingEntry.IsYou {
-		t.Errorf("Rising's own entry = %+v, want IsYou true", risingEntry)
-	}
-	if risingEntry.DeltaCTL == nil || *risingEntry.DeltaCTL <= 0 {
-		t.Errorf("Rising's delta = %v, want a positive number (CTL rose)", risingEntry.DeltaCTL)
-	}
-
-	noHistoryEntry, ok := byName["NoHistory"]
-	if !ok || noHistoryEntry.IsYou {
-		t.Errorf("NoHistory's entry = %+v, want present and IsYou false", noHistoryEntry)
-	}
-	if noHistoryEntry.DeltaCTL != nil {
-		t.Errorf("NoHistory's delta = %v, want nil — no TSS-based rides at all", *noHistoryEntry.DeltaCTL)
-	}
-
-	if result.Entries[0].DisplayName != "Rising" {
-		t.Errorf("Entries[0] = %q, want Rising first (nil deltas sort last)", result.Entries[0].DisplayName)
-	}
+	return kept
 }
 
 // insertComparedRider deletes its rider at the end: CompareTrainingSuccess reads every opted-in user.
