@@ -86,14 +86,32 @@ func Store(ctx context.Context, pool *pgxpool.Pool, userID int64, act *fitparse.
 	return 0, err
 }
 
-func storeOnce(ctx context.Context, pool *pgxpool.Pool, userID int64, act *fitparse.Activity, externalUID string) (activityID int64, err error) {
+func storeOnce(ctx context.Context, pool *pgxpool.Pool, userID int64, act *fitparse.Activity, externalUID string) (int64, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback(ctx)
 
-	err = tx.QueryRow(ctx, `
+	activityID, err := insertActivity(ctx, tx, userID, act, externalUID)
+	if err != nil {
+		return 0, err
+	}
+	if err := copySamples(ctx, tx, activityID, act.Samples); err != nil {
+		return 0, err
+	}
+	if err := copyLaps(ctx, tx, activityID, act.Laps); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return activityID, nil
+}
+
+func insertActivity(ctx context.Context, tx pgx.Tx, userID int64, act *fitparse.Activity, externalUID string) (int64, error) {
+	var activityID int64
+	err := tx.QueryRow(ctx, `
 		INSERT INTO activities (
 			user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds,
 			distance_meters, elevation_gain_meters, avg_power_watts, max_power_watts,
@@ -128,58 +146,52 @@ func storeOnce(ctx context.Context, pool *pgxpool.Pool, userID int64, act *fitpa
 		}
 		return 0, err
 	}
-
-	if len(act.Samples) > 0 {
-		samples := dedupeSamplesByTime(act.Samples)
-		rows := make([][]any, len(samples))
-		for i, s := range samples {
-			rows[i] = []any{
-				activityID, s.Time, s.Lat, s.Lon, s.AltitudeMeters, s.PowerWatts, s.HeartRate, s.Cadence, s.SpeedMps, s.TemperatureCelsius,
-				s.GradePercent, s.CaloriesKcal, s.LeftRightBalancePercent, s.LeftRightBalanceRightLeg,
-				s.LeftTorqueEffectivenessPercent, s.RightTorqueEffectivenessPercent,
-				s.LeftPedalSmoothnessPercent, s.RightPedalSmoothnessPercent, s.CombinedPedalSmoothnessPercent,
-				s.GpsAccuracyMeters, s.Resistance,
-			}
-		}
-		_, err = tx.CopyFrom(ctx,
-			pgx.Identifier{"samples"},
-			[]string{
-				"activity_id", "time", "lat", "lon", "altitude_meters", "power_watts", "heart_rate", "cadence", "speed_mps", "temperature_celsius",
-				"grade_percent", "calories_kcal", "left_right_balance_percent", "left_right_balance_right_leg",
-				"left_torque_effectiveness_percent", "right_torque_effectiveness_percent",
-				"left_pedal_smoothness_percent", "right_pedal_smoothness_percent", "combined_pedal_smoothness_percent",
-				"gps_accuracy_meters", "resistance",
-			},
-			pgx.CopyFromRows(rows),
-		)
-		if err != nil {
-			return 0, err
-		}
-	}
-
-	if len(act.Laps) > 0 {
-		rows := make([][]any, len(act.Laps))
-		for i, l := range act.Laps {
-			rows[i] = []any{
-				activityID, i, l.StartedAt, l.ElapsedSeconds, l.DistanceMeters,
-				l.AvgPowerWatts, l.MaxPowerWatts, l.AvgHeartRate, l.MaxHeartRate, l.AvgSpeedMps, l.MaxSpeedMps,
-			}
-		}
-		_, err = tx.CopyFrom(ctx,
-			pgx.Identifier{"laps"},
-			[]string{
-				"activity_id", "lap_index", "started_at", "elapsed_seconds", "distance_meters",
-				"avg_power_watts", "max_power_watts", "avg_heart_rate", "max_heart_rate", "avg_speed_mps", "max_speed_mps",
-			},
-			pgx.CopyFromRows(rows),
-		)
-		if err != nil {
-			return 0, err
-		}
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return 0, err
-	}
 	return activityID, nil
+}
+
+var sampleColumns = []string{
+	"activity_id", "time", "lat", "lon", "altitude_meters", "power_watts", "heart_rate", "cadence", "speed_mps", "temperature_celsius",
+	"grade_percent", "calories_kcal", "left_right_balance_percent", "left_right_balance_right_leg",
+	"left_torque_effectiveness_percent", "right_torque_effectiveness_percent",
+	"left_pedal_smoothness_percent", "right_pedal_smoothness_percent", "combined_pedal_smoothness_percent",
+	"gps_accuracy_meters", "resistance",
+}
+
+func copySamples(ctx context.Context, tx pgx.Tx, activityID int64, samples []fitparse.Sample) error {
+	if len(samples) == 0 {
+		return nil
+	}
+	samples = dedupeSamplesByTime(samples)
+	rows := make([][]any, len(samples))
+	for i, s := range samples {
+		rows[i] = []any{
+			activityID, s.Time, s.Lat, s.Lon, s.AltitudeMeters, s.PowerWatts, s.HeartRate, s.Cadence, s.SpeedMps, s.TemperatureCelsius,
+			s.GradePercent, s.CaloriesKcal, s.LeftRightBalancePercent, s.LeftRightBalanceRightLeg,
+			s.LeftTorqueEffectivenessPercent, s.RightTorqueEffectivenessPercent,
+			s.LeftPedalSmoothnessPercent, s.RightPedalSmoothnessPercent, s.CombinedPedalSmoothnessPercent,
+			s.GpsAccuracyMeters, s.Resistance,
+		}
+	}
+	_, err := tx.CopyFrom(ctx, pgx.Identifier{"samples"}, sampleColumns, pgx.CopyFromRows(rows))
+	return err
+}
+
+var lapColumns = []string{
+	"activity_id", "lap_index", "started_at", "elapsed_seconds", "distance_meters",
+	"avg_power_watts", "max_power_watts", "avg_heart_rate", "max_heart_rate", "avg_speed_mps", "max_speed_mps",
+}
+
+func copyLaps(ctx context.Context, tx pgx.Tx, activityID int64, laps []fitparse.Lap) error {
+	if len(laps) == 0 {
+		return nil
+	}
+	rows := make([][]any, len(laps))
+	for i, l := range laps {
+		rows[i] = []any{
+			activityID, i, l.StartedAt, l.ElapsedSeconds, l.DistanceMeters,
+			l.AvgPowerWatts, l.MaxPowerWatts, l.AvgHeartRate, l.MaxHeartRate, l.AvgSpeedMps, l.MaxSpeedMps,
+		}
+	}
+	_, err := tx.CopyFrom(ctx, pgx.Identifier{"laps"}, lapColumns, pgx.CopyFromRows(rows))
+	return err
 }
