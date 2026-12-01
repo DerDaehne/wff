@@ -18,7 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// noWeatherYet is an Open-Meteo answer without data, so the enrichment an upload starts never leaves the test.
+// noWeatherYet is an Open-Meteo answer without data, so an upload's enrichment never leaves the test.
 const noWeatherYet = `{"hourly":{"time":[],"temperature_2m":[],"wind_speed_10m":[],"wind_direction_10m":[],"precipitation":[]}}`
 
 // testServer is a real HTTP server with the auth, activities and bikes routes on the live test database.

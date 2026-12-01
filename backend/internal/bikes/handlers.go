@@ -29,10 +29,7 @@ func (h *Handlers) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/bikes/{id}/chain-replaced", auth.RequireAuth(h.pool)(http.HandlerFunc(h.chainReplaced)))
 }
 
-// list is also the response every mutation ends with (create/update/activate/
-// chain-replaced all finish by calling it) — the same pattern profile's
-// update() uses: the client always gets the fresh, authoritative state back
-// rather than trusting its own optimistic guess of what changed.
+// list is also every mutation's answer, so the client gets the stored state instead of its own guess.
 func (h *Handlers) list(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 
@@ -90,8 +87,7 @@ func scanBike(rows pgx.Rows, activeBikeID *int64) (Bike, error) {
 	var retiredAt *time.Time
 	var intervalKm, replacedAtKm, distanceKm, elevationGainMeters float64
 	var rideCount int
-	// Speed only over the time ridden outside (#1956): a bike on the
-	// trainer goes nowhere, so its trainer hours would slow it down.
+	// Speed only over outdoor time: on a trainer the bike goes nowhere, so trainer hours would slow it down.
 	var movingSeconds, outdoorSeconds int64
 	if err := rows.Scan(
 		&id, &name, &retiredAt, &intervalKm, &replacedAtKm, &distanceKm,
@@ -137,11 +133,7 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A rider's first bike becomes active automatically — most riders have
-	// exactly one, and forcing an extra "make this active" click for the
-	// common case would be needless friction. Only fires when nothing is
-	// active yet, so adding a second bike never silently switches the rider
-	// off the one they're currently riding.
+	// The first bike becomes active by itself; a later one never switches the rider off the bike they ride.
 	if _, err := h.pool.Exec(r.Context(),
 		`UPDATE users SET active_bike_id = $1 WHERE id = $2 AND active_bike_id IS NULL`,
 		bikeID, userID,
@@ -202,8 +194,7 @@ func (h *Handlers) setRetired(ctx context.Context, userID, bikeID int64, retired
 	if _, err := h.pool.Exec(ctx, `UPDATE bikes SET retired_at = now() WHERE id = $1`, bikeID); err != nil {
 		return err
 	}
-	// A retired bike can't stay the active one — new uploads would
-	// silently attach to a bike no longer in the rider's rotation.
+	// A retired bike can't stay active, or new uploads would attach to a bike out of the rotation.
 	_, err := h.pool.Exec(ctx,
 		`UPDATE users SET active_bike_id = NULL WHERE id = $1 AND active_bike_id = $2`,
 		userID, bikeID,
@@ -241,10 +232,7 @@ func (h *Handlers) activate(w http.ResponseWriter, r *http.Request) {
 	h.list(w, r)
 }
 
-// chainReplaced resets the wear counter to the bike's current odometer
-// reading — measured the same way the reminder is, a live SUM over its
-// rides, not a value the caller supplies (which could be typed wrong or
-// drift from reality).
+// chainReplaced resets wear to the odometer summed from the rides, never to a number the caller types in.
 func (h *Handlers) chainReplaced(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 	bikeID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -271,9 +259,7 @@ func (h *Handlers) ownsBike(ctx context.Context, userID, bikeID int64) bool {
 	return OwnsBike(ctx, h.pool, userID, bikeID)
 }
 
-// OwnsBike reports whether bikeID belongs to userID — exported so the
-// activities package can validate a bike assignment (#729/#730) without
-// duplicating this query.
+// OwnsBike is false for a bike of another rider, a missing bike and any query error alike.
 func OwnsBike(ctx context.Context, pool *pgxpool.Pool, userID, bikeID int64) bool {
 	var owner int64
 	err := pool.QueryRow(ctx, `SELECT user_id FROM bikes WHERE id = $1`, bikeID).Scan(&owner)

@@ -35,7 +35,7 @@ type garage struct {
 	gravel, road bike
 }
 
-// step is one named part of the lifecycle; runSteps stops at the first failure because each builds on the last.
+// step is one named part of the lifecycle; runSteps stops at the first failure, as each builds on the last.
 type step struct {
 	name string
 	run  func(*testing.T, *garage)
