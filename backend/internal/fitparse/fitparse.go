@@ -11,6 +11,7 @@ import (
 	"github.com/muktihari/fit/decoder"
 	"github.com/muktihari/fit/profile/basetype"
 	"github.com/muktihari/fit/profile/filedef"
+	"github.com/muktihari/fit/profile/mesgdef"
 	"github.com/muktihari/fit/profile/typedef"
 )
 
@@ -131,6 +132,23 @@ func Parse(data []byte) (act *Activity, err error) {
 		}
 	}()
 
+	fileActivity, err := decodeActivity(data)
+	if err != nil {
+		return nil, err
+	}
+	session := fileActivity.Sessions[0]
+	a := sessionSummary(fileActivity.FileId, session)
+	a.Samples = samplesFrom(fileActivity.Records)
+	if session.SubSport != typedef.SubSportInvalid {
+		a.SubSport = session.SubSport.String()
+	}
+	a.markIndoor(session.SubSport)
+	a.Laps = lapsFrom(fileActivity.Laps)
+	return a, nil
+}
+
+// decodeActivity returns the decoded activity file, which has at least one session with an elapsed time.
+func decodeActivity(data []byte) (*filedef.Activity, error) {
 	lis := filedef.NewListener()
 	defer lis.Close()
 
@@ -149,15 +167,17 @@ func Parse(data []byte) (act *Activity, err error) {
 	if !ok || len(fileActivity.Sessions) == 0 {
 		return nil, ErrNoActivity
 	}
-	session := fileActivity.Sessions[0]
-	if session.TotalElapsedTime == basetype.Uint32Invalid {
+	if fileActivity.Sessions[0].TotalElapsedTime == basetype.Uint32Invalid {
 		return nil, ErrNoActivity
 	}
+	return fileActivity, nil
+}
 
+func sessionSummary(fileID mesgdef.FileId, session *mesgdef.Session) *Activity {
 	a := &Activity{
 		FileID: FileID{
-			SerialNumber: fileActivity.FileId.SerialNumber,
-			TimeCreated:  fileActivity.FileId.TimeCreated,
+			SerialNumber: fileID.SerialNumber,
+			TimeCreated:  fileID.TimeCreated,
 		},
 		Sport:          session.Sport.String(),
 		StartedAt:      session.StartTime,
@@ -175,126 +195,99 @@ func Parse(data []byte) (act *Activity, err error) {
 		MaxCadence:           uint8OrNil(session.MaxCadence),
 		IntensityFactor:      scaledUint16OrNil(session.IntensityFactor, session.IntensityFactorScaled()),
 		TrainingStressScore:  scaledUint16OrNil(session.TrainingStressScore, session.TrainingStressScoreScaled()),
-
-		TotalDescentMeters:    uint16OrNil(session.TotalDescent),
-		AvgGradePercent:       scaledSint16OrNil(session.AvgGrade, session.AvgGradeScaled()),
-		AvgPosGradePercent:    scaledSint16OrNil(session.AvgPosGrade, session.AvgPosGradeScaled()),
-		AvgNegGradePercent:    scaledSint16OrNil(session.AvgNegGrade, session.AvgNegGradeScaled()),
-		MaxPosGradePercent:    scaledSint16OrNil(session.MaxPosGrade, session.MaxPosGradeScaled()),
-		MaxNegGradePercent:    scaledSint16OrNil(session.MaxNegGrade, session.MaxNegGradeScaled()),
-		ThresholdPowerWatts:   uint16OrNil(session.ThresholdPower),
-		TotalCaloriesKcal:     uint16OrNil(session.TotalCalories),
-		MetabolicCaloriesKcal: uint16OrNil(session.MetabolicCalories),
-
-		AvgLeftTorqueEffectivenessPercent:  scaledUint8OrNil(session.AvgLeftTorqueEffectiveness, session.AvgLeftTorqueEffectivenessScaled()),
-		AvgRightTorqueEffectivenessPercent: scaledUint8OrNil(session.AvgRightTorqueEffectiveness, session.AvgRightTorqueEffectivenessScaled()),
-		AvgLeftPedalSmoothnessPercent:      scaledUint8OrNil(session.AvgLeftPedalSmoothness, session.AvgLeftPedalSmoothnessScaled()),
-		AvgRightPedalSmoothnessPercent:     scaledUint8OrNil(session.AvgRightPedalSmoothness, session.AvgRightPedalSmoothnessScaled()),
-		AvgCombinedPedalSmoothnessPercent:  scaledUint8OrNil(session.AvgCombinedPedalSmoothness, session.AvgCombinedPedalSmoothnessScaled()),
 	}
+	a.addSessionDetails(session)
+	return a
+}
+
+func (a *Activity) addSessionDetails(session *mesgdef.Session) {
+	a.TotalDescentMeters = uint16OrNil(session.TotalDescent)
+	a.AvgGradePercent = scaledSint16OrNil(session.AvgGrade, session.AvgGradeScaled())
+	a.AvgPosGradePercent = scaledSint16OrNil(session.AvgPosGrade, session.AvgPosGradeScaled())
+	a.AvgNegGradePercent = scaledSint16OrNil(session.AvgNegGrade, session.AvgNegGradeScaled())
+	a.MaxPosGradePercent = scaledSint16OrNil(session.MaxPosGrade, session.MaxPosGradeScaled())
+	a.MaxNegGradePercent = scaledSint16OrNil(session.MaxNegGrade, session.MaxNegGradeScaled())
+	a.ThresholdPowerWatts = uint16OrNil(session.ThresholdPower)
+	a.TotalCaloriesKcal = uint16OrNil(session.TotalCalories)
+	a.MetabolicCaloriesKcal = uint16OrNil(session.MetabolicCalories)
+
 	if session.LeftRightBalance != typedef.LeftRightBalance100Invalid {
 		pct := float64(session.LeftRightBalance&typedef.LeftRightBalance100Mask) / 100
 		right := session.LeftRightBalance&typedef.LeftRightBalance100Right != 0
 		a.AvgLeftRightBalancePercent, a.AvgLeftRightBalanceRightLeg = &pct, &right
 	}
+	a.AvgLeftTorqueEffectivenessPercent = scaledUint8OrNil(session.AvgLeftTorqueEffectiveness, session.AvgLeftTorqueEffectivenessScaled())
+	a.AvgRightTorqueEffectivenessPercent = scaledUint8OrNil(session.AvgRightTorqueEffectiveness, session.AvgRightTorqueEffectivenessScaled())
+	a.AvgLeftPedalSmoothnessPercent = scaledUint8OrNil(session.AvgLeftPedalSmoothness, session.AvgLeftPedalSmoothnessScaled())
+	a.AvgRightPedalSmoothnessPercent = scaledUint8OrNil(session.AvgRightPedalSmoothness, session.AvgRightPedalSmoothnessScaled())
+	a.AvgCombinedPedalSmoothnessPercent = scaledUint8OrNil(session.AvgCombinedPedalSmoothness, session.AvgCombinedPedalSmoothnessScaled())
+}
 
-	a.Samples = make([]Sample, 0, len(fileActivity.Records))
+func samplesFrom(records []*mesgdef.Record) []Sample {
+	samples := make([]Sample, 0, len(records))
+	for _, rec := range records {
+		samples = append(samples, sampleFrom(rec))
+	}
+	return samples
+}
+
+func sampleFrom(rec *mesgdef.Record) Sample {
+	s := Sample{
+		Time:               rec.Timestamp,
+		AltitudeMeters:     scaledUint16OrNil(rec.Altitude, rec.AltitudeScaled()),
+		PowerWatts:         uint16IntOrNil(rec.Power),
+		HeartRate:          uint8IntOrNil(rec.HeartRate),
+		Cadence:            uint8IntOrNil(rec.Cadence),
+		SpeedMps:           scaledUint16OrNil(rec.Speed, rec.SpeedScaled()),
+		TemperatureCelsius: sint8OrNil(rec.Temperature),
+		GradePercent:       scaledSint16OrNil(rec.Grade, rec.GradeScaled()),
+		CaloriesKcal:       uint16IntOrNil(rec.Calories),
+
+		LeftTorqueEffectivenessPercent:  scaledUint8OrNil(rec.LeftTorqueEffectiveness, rec.LeftTorqueEffectivenessScaled()),
+		RightTorqueEffectivenessPercent: scaledUint8OrNil(rec.RightTorqueEffectiveness, rec.RightTorqueEffectivenessScaled()),
+		LeftPedalSmoothnessPercent:      scaledUint8OrNil(rec.LeftPedalSmoothness, rec.LeftPedalSmoothnessScaled()),
+		RightPedalSmoothnessPercent:     scaledUint8OrNil(rec.RightPedalSmoothness, rec.RightPedalSmoothnessScaled()),
+		CombinedPedalSmoothnessPercent:  scaledUint8OrNil(rec.CombinedPedalSmoothness, rec.CombinedPedalSmoothnessScaled()),
+		GpsAccuracyMeters:               uint8IntOrNil(rec.GpsAccuracy),
+		Resistance:                      uint8IntOrNil(rec.Resistance),
+	}
+	if rec.PositionLat != basetype.Sint32Invalid && rec.PositionLong != basetype.Sint32Invalid {
+		lat, lon := rec.PositionLatDegrees(), rec.PositionLongDegrees()
+		s.Lat, s.Lon = &lat, &lon
+	}
+	if rec.LeftRightBalance != typedef.LeftRightBalanceInvalid {
+		pct := float64(rec.LeftRightBalance & typedef.LeftRightBalanceMask)
+		right := rec.LeftRightBalance&typedef.LeftRightBalanceRight != 0
+		s.LeftRightBalancePercent, s.LeftRightBalanceRightLeg = &pct, &right
+	}
+	return s
+}
+
+// markIndoor decides Indoor from the sub-sport and the samples, dropping a distance nothing measured.
+func (a *Activity) markIndoor(subSport typedef.SubSport) {
 	var hasPosition, hasSpeed bool
-	for _, rec := range fileActivity.Records {
-		s := Sample{Time: rec.Timestamp}
-		if rec.PositionLat != basetype.Sint32Invalid && rec.PositionLong != basetype.Sint32Invalid {
-			lat, lon := rec.PositionLatDegrees(), rec.PositionLongDegrees()
-			s.Lat, s.Lon = &lat, &lon
-		}
-		if rec.Altitude != basetype.Uint16Invalid {
-			v := rec.AltitudeScaled()
-			s.AltitudeMeters = &v
-		}
-		if rec.Power != basetype.Uint16Invalid {
-			v := int(rec.Power)
-			s.PowerWatts = &v
-		}
-		if rec.HeartRate != basetype.Uint8Invalid {
-			v := int(rec.HeartRate)
-			s.HeartRate = &v
-		}
-		if rec.Cadence != basetype.Uint8Invalid {
-			v := int(rec.Cadence)
-			s.Cadence = &v
-		}
-		if rec.Speed != basetype.Uint16Invalid {
-			v := rec.SpeedScaled()
-			s.SpeedMps = &v
-		}
-		if rec.Temperature != basetype.Sint8Invalid {
-			v := float64(rec.Temperature)
-			s.TemperatureCelsius = &v
-		}
-		if rec.Grade != basetype.Sint16Invalid {
-			v := rec.GradeScaled()
-			s.GradePercent = &v
-		}
-		if rec.Calories != basetype.Uint16Invalid {
-			v := int(rec.Calories)
-			s.CaloriesKcal = &v
-		}
-		if rec.LeftRightBalance != typedef.LeftRightBalanceInvalid {
-			pct := float64(rec.LeftRightBalance & typedef.LeftRightBalanceMask)
-			right := rec.LeftRightBalance&typedef.LeftRightBalanceRight != 0
-			s.LeftRightBalancePercent, s.LeftRightBalanceRightLeg = &pct, &right
-		}
-		if rec.LeftTorqueEffectiveness != basetype.Uint8Invalid {
-			v := rec.LeftTorqueEffectivenessScaled()
-			s.LeftTorqueEffectivenessPercent = &v
-		}
-		if rec.RightTorqueEffectiveness != basetype.Uint8Invalid {
-			v := rec.RightTorqueEffectivenessScaled()
-			s.RightTorqueEffectivenessPercent = &v
-		}
-		if rec.LeftPedalSmoothness != basetype.Uint8Invalid {
-			v := rec.LeftPedalSmoothnessScaled()
-			s.LeftPedalSmoothnessPercent = &v
-		}
-		if rec.RightPedalSmoothness != basetype.Uint8Invalid {
-			v := rec.RightPedalSmoothnessScaled()
-			s.RightPedalSmoothnessPercent = &v
-		}
-		if rec.CombinedPedalSmoothness != basetype.Uint8Invalid {
-			v := rec.CombinedPedalSmoothnessScaled()
-			s.CombinedPedalSmoothnessPercent = &v
-		}
-		if rec.GpsAccuracy != basetype.Uint8Invalid {
-			v := int(rec.GpsAccuracy)
-			s.GpsAccuracyMeters = &v
-		}
-		if rec.Resistance != basetype.Uint8Invalid {
-			v := int(rec.Resistance)
-			s.Resistance = &v
-		}
-		a.Samples = append(a.Samples, s)
+	for _, s := range a.Samples {
 		hasPosition = hasPosition || s.Lat != nil
 		hasSpeed = hasSpeed || (s.SpeedMps != nil && *s.SpeedMps > 0)
-	}
-
-	if session.SubSport != typedef.SubSportInvalid {
-		a.SubSport = session.SubSport.String()
 	}
 	// Without a position or a speed nothing measured a distance: a 0 the
 	// device wrote anyway means "none", not a ride that went nowhere.
 	if !hasPosition && !hasSpeed && a.DistanceMeters != nil && *a.DistanceMeters == 0 {
 		a.DistanceMeters = nil
 	}
-	a.Indoor = indoorSubSports[session.SubSport] || (!hasPosition && a.DistanceMeters == nil)
+	a.Indoor = indoorSubSports[subSport] || (!hasPosition && a.DistanceMeters == nil)
+}
 
-	a.Laps = make([]Lap, 0, len(fileActivity.Laps))
-	for _, lap := range fileActivity.Laps {
+func lapsFrom(fitLaps []*mesgdef.Lap) []Lap {
+	laps := make([]Lap, 0, len(fitLaps))
+	for _, lap := range fitLaps {
 		// Unlike Session, the FIT spec doesn't require TotalElapsedTime on a
 		// Lap message — a lap we can't even place in time isn't a usable
 		// split, so skip it rather than store a nonsense duration.
 		if lap.TotalElapsedTime == basetype.Uint32Invalid {
 			continue
 		}
-		l := Lap{
+		laps = append(laps, Lap{
 			StartedAt:      lap.StartTime,
 			ElapsedSeconds: int(lap.TotalElapsedTimeScaled()),
 			DistanceMeters: scaledUint32OrNil(lap.TotalDistance, lap.TotalDistanceScaled()),
@@ -304,11 +297,9 @@ func Parse(data []byte) (act *Activity, err error) {
 			MaxHeartRate:   uint8OrNil(lap.MaxHeartRate),
 			AvgSpeedMps:    scaledUint16OrNil(lap.AvgSpeed, lap.AvgSpeedScaled()),
 			MaxSpeedMps:    scaledUint16OrNil(lap.MaxSpeed, lap.MaxSpeedScaled()),
-		}
-		a.Laps = append(a.Laps, l)
+		})
 	}
-
-	return a, nil
+	return laps
 }
 
 // indoorSubSports are the sub-sports a device writes for a ride that went
@@ -329,6 +320,30 @@ func uint8OrNil(v uint8) *float64 {
 
 func uint16OrNil(v uint16) *float64 {
 	if v == basetype.Uint16Invalid {
+		return nil
+	}
+	f := float64(v)
+	return &f
+}
+
+func uint8IntOrNil(v uint8) *int {
+	if v == basetype.Uint8Invalid {
+		return nil
+	}
+	i := int(v)
+	return &i
+}
+
+func uint16IntOrNil(v uint16) *int {
+	if v == basetype.Uint16Invalid {
+		return nil
+	}
+	i := int(v)
+	return &i
+}
+
+func sint8OrNil(v int8) *float64 {
+	if v == basetype.Sint8Invalid {
 		return nil
 	}
 	f := float64(v)
