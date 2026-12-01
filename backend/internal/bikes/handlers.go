@@ -146,6 +146,24 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) {
 	h.list(w, r)
 }
 
+// bikeUpdate is a PATCH body; a nil field stays as it is.
+type bikeUpdate struct {
+	Name            *string  `json:"name"`
+	ChainIntervalKm *float64 `json:"chain_interval_km"`
+	Retired         *bool    `json:"retired"`
+}
+
+// refusal is why the update must not run, checked before any write, or "" when it may.
+func (u bikeUpdate) refusal() string {
+	if u.ChainIntervalKm != nil && *u.ChainIntervalKm <= 0 {
+		return "chain_interval_km must be positive"
+	}
+	if u.Name != nil && strings.TrimSpace(*u.Name) == "" {
+		return "name is required"
+	}
+	return ""
+}
+
 func (h *Handlers) update(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 	bikeID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -154,17 +172,13 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var body struct {
-		Name            *string  `json:"name"`
-		ChainIntervalKm *float64 `json:"chain_interval_km"`
-		Retired         *bool    `json:"retired"`
-	}
+	var body bikeUpdate
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
 	}
-	if body.ChainIntervalKm != nil && *body.ChainIntervalKm <= 0 {
-		http.Error(w, "chain_interval_km must be positive", http.StatusBadRequest)
+	if refusal := body.refusal(); refusal != "" {
+		http.Error(w, refusal, http.StatusBadRequest)
 		return
 	}
 

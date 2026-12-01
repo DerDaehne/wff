@@ -92,3 +92,18 @@ func assertPatchRefused(t *testing.T, client *http.Client, url, body string, wan
 		t.Errorf("PATCH %s %s = %d %q, want %d %q", url, body, resp.StatusCode, respBody, wantStatus, wantText)
 	}
 }
+
+func TestBikeRenameRefusesAnEmptyNameAsCreationDoes(t *testing.T) {
+	srv := startTestServer(t)
+	rider := srv.registerRider(t, fmt.Sprintf("bike-rename-%d", time.Now().UnixNano()), "Bike Rename")
+	road := createBike(t, rider, srv.url, "Rennrad")
+	url := fmt.Sprintf("%s/api/bikes/%d", srv.url, road.ID)
+
+	for _, body := range []string{`{"name":""}`, `{"name":"   "}`, `{"name":"","retired":true}`} {
+		assertPatchRefused(t, rider, url, body, http.StatusBadRequest, "name is required\n")
+	}
+	got := findBike(t, listBikes(t, rider, srv.url), road.ID)
+	if got.Name != "Rennrad" || got.RetiredAt != nil {
+		t.Errorf("bike after refused renames = %+v, want it named Rennrad and not retired", got)
+	}
+}
