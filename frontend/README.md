@@ -4,8 +4,8 @@ Installierbare Progressive Web App: Login (Passkey), Upload, Dashboard
 (Form/Load), Ride-Liste, Ride-Detail (Karte + Kurven), Insights.
 
 Reine SPA (`adapter-static`) — spricht das Go-Backend über `fetch()` an,
-kein eigenes SSR/API. Siehe `arch-wff-frontend` (kabai-Wissensbasis) für
-Setup-Entscheidungen (PWA-Plugin, Deploy-Architektur).
+kein eigenes SSR/API. Die Setup-Entscheidungen (PWA-Plugin, Deploy-Architektur)
+sind außerhalb dieses Repos dokumentiert.
 
 ```sh
 pnpm install
@@ -19,8 +19,7 @@ gegen `pnpm dev` prüfen.
 
 **`pnpm preview` (`vite preview`) ist für dieses Projekt NICHT geeignet, um
 den echten `adapter-static`-Build zu testen** — SvelteKit nutzt dafür intern
-seinen eigenen SSR-Emulations-Server, nicht die `build/`-Ausgabe (Details in
-`arch-wff-frontend`, kabai-Wissensbasis). Zum lokalen Testen von
+seinen eigenen SSR-Emulations-Server, nicht die `build/`-Ausgabe. Zum lokalen Testen von
 Installierbarkeit/Offline-Verhalten stattdessen die echte `build/`-Ausgabe
 mit einem simplen statischen Server servieren, z. B.:
 
@@ -30,5 +29,3 @@ pnpm dlx serve build   # oder ein beliebiger anderer statischer Fileserver
 ```
 
 Über Nix bauen (aus dem Projekt-Root): `nix build .#frontend`.
-
-Zugehörige Epics: #552 (UI/UX & PWA), #549 (Karte, fortgeschrittener Rest-Scope).

@@ -6,13 +6,13 @@ Wetter/Wind, Strecken auf einer Karte und Trainings-Insights.
 
 ## Stack
 
-Siehe **ADR 001** in der kabai-Wissensbasis (`adr-001-wff-tech-stack`).
+Die Entscheidung dafür ist als Architekturentscheidung (ADR) außerhalb dieses Repos festgehalten.
 
 - **Backend:** Go (`muktihari/fit` fürs `.fit`-Parsing) + PostgreSQL
 - **Frontend:** SvelteKit als installierbare **PWA**
 - **Wetter/Wind:** Open-Meteo (ERA5-History, kein API-Key, self-hostbar)
 - **Karte:** MapLibre GL — aktuell öffentliche, keyless OpenFreeMap-Vektor-Tiles;
-  self-hosted PMTiles bleibt späteres Scope (Epic #549)
+  self-hosted PMTiles ist für später geplant
 - **Build/Deploy:** Nix-Flake → ein Docker-Container (Frontend via `go:embed`
   im Go-Binary, kein separater Frontend-Service)
 
@@ -74,7 +74,7 @@ docker compose exec app wff user delete <username> # löscht Nutzer + Credential
 ```
 
 Registrierte Passkeys sind an den Account zum Registrierungszeitpunkt gebunden
-— ein Account, der vor einem Auth-bezogenen Fix (z. B. #579) angelegt wurde,
+— ein Account, der vor einem Auth-bezogenen Fix angelegt wurde,
 lässt sich nicht nachträglich reparieren. In dem Fall: Account löschen, neuen
 Invite ausstellen, neu registrieren.
 
@@ -82,12 +82,9 @@ Struktur:
 
 - `backend/`  — Go-API, `.fit`-Ingestion, Analyse
 - `frontend/` — SvelteKit-PWA
-- `docs/`     — Zeiger auf die kabai-Wissensbasis (Notes/ADRs)
+- `docs/`     — Hinweis, wo Architekturnotizen und Entscheidungen liegen
 
 ## Planung
 
-Die Projektplanung liegt im kabai-Board (Projekt **WFF**, id 13):
-
-- Epic **#545** „Projektinitialisierung" (Übersicht) mit 8 Child-Epics.
-- Canvas **„WFF — Projektplanung"** (Phasen 0–3, `blocks`-Reihenfolge).
-- Wissensbasis-Einstieg: Hub `wff-hub`.
+Projektplanung (Epics, Phasen, Reihenfolge) und Architekturnotizen werden
+außerhalb dieses Repos geführt.
