@@ -20,8 +20,7 @@ type seededRider struct {
 	rides    map[string]int64
 }
 
-// Three earlier rides form the history, long-ride has every kind of sample plus weather, later-ride must
-// never leak into an earlier ride's baseline.
+// Three earlier rides form the history; later-ride must never leak into an earlier ride's baseline.
 const seedRidesSQL = `
 	INSERT INTO activities (user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds,
 	                        distance_meters, elevation_gain_meters, avg_power_watts, normalized_power_watts,
@@ -35,8 +34,7 @@ const seedRidesSQL = `
 	       ($1, 'later-ride', 'cycling', '2026-07-01T08:00:00Z', 15000, 14400, 100000, 900, NULL, NULL, 140, 150, NULL, 200)
 	RETURNING external_uid, id`
 
-// long-ride heads north at 30 km/h, climbs 126 m at 5 % from second 1200 and stops for 100 s at half time;
-// power stays steady while the pulse drifts up by 5 bpm.
+// long-ride: north at 30 km/h, a 126 m climb at 5 % from second 1200, a 100 s stop, pulse drifting 5 bpm up.
 const seedLongRideSamplesSQL = `
 	INSERT INTO samples (activity_id, time, lat, lon, altitude_meters, power_watts, heart_rate, cadence, speed_mps)
 	SELECT $1, '2026-06-20T08:00:00Z'::timestamptz + make_interval(secs => i), 52.0 + i * 0.000075, 13.0,
@@ -44,14 +42,13 @@ const seedLongRideSamplesSQL = `
 	FROM generate_series(0, 3599) AS i
 	WHERE i NOT BETWEEN 1800 AND 1899`
 
-// no-power-meter rides 2000 s at a steady 25 km/h without GPS or power while the pulse drifts up by 3 bpm.
+// no-power-meter: 25 km/h for 2000 s, pulse up 3 bpm; no average pulse, so RecomputeHeartRateLoad skips it.
 const seedNoPowerMeterSamplesSQL = `
 	INSERT INTO samples (activity_id, time, heart_rate, speed_mps)
 	SELECT $1, '2026-06-22T18:00:00Z'::timestamptz + make_interval(secs => i), 130 + i / 500, 7.0
 	FROM generate_series(0, 1999) AS i`
 
-// A hot north wind blows straight into long-ride ($1); summary-only ($2) has only the hourly headwind
-// and a cold morning to go by.
+// A hot north wind blows into long-ride ($1); summary-only ($2) has only a cold hourly headwind to go by.
 const seedWeatherSQL = `
 	INSERT INTO enrichment (activity_id, hour_bucket, lat, lon, temperature_celsius, wind_speed_mps,
 	                        wind_direction_deg, headwind_mps)
@@ -59,8 +56,7 @@ const seedWeatherSQL = `
 	       ($1, '2026-06-20T09:00:00Z', 52.2, 13.0, 29, 5, 10, 4.9),
 	       ($2, '2026-06-25T17:00:00Z', 52.0, 13.0, 4, 3.5, 200, 3.2)`
 
-// seedRiderWithHistory registers a rider with weight, birth year and sex but no threshold, so the pulse
-// zones stand on the observed maximum, and seeds the rides of seedRidesSQL.
+// seedRiderWithHistory sets weight, birth year and sex but no threshold, so zones use the observed maximum.
 func seedRiderWithHistory(t *testing.T, srv *testServer, usernamePrefix string) seededRider {
 	t.Helper()
 	ctx := context.Background()
@@ -107,7 +103,7 @@ func seedRides(t *testing.T, srv *testServer, userID int64) map[string]int64 {
 	return rides
 }
 
-// assertMatchesGolden compares a JSON response byte for byte with the compacted form of a readable golden file.
+// assertMatchesGolden compares a JSON response byte for byte with the compacted golden file.
 func assertMatchesGolden(t *testing.T, body, goldenPath string) {
 	t.Helper()
 	golden, err := os.ReadFile(goldenPath)
@@ -124,7 +120,7 @@ func assertMatchesGolden(t *testing.T, body, goldenPath string) {
 	}
 }
 
-// withNamedIDs swaps the ids in one JSON field for stable names, so a golden file can pin the rest of the body.
+// withNamedIDs swaps the ids in one JSON field for stable names, so a golden file can pin the rest.
 func withNamedIDs(body, field string, names map[string]int64) string {
 	nameOf := map[string]string{}
 	for name, id := range names {

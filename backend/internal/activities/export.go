@@ -14,10 +14,7 @@ import (
 	"github.com/DerDaehne/wff/internal/auth"
 )
 
-// export serves a rider's own uploaded file back to them — the same bytes
-// that were parsed, not a regenerated GPX/TCX (#639). Higher fidelity than
-// re-deriving one (every field the device recorded, not just what WFF's own
-// model kept) and no new file-format code to write and maintain.
+// export serves the uploaded bytes rather than a regenerated GPX/TCX: every recorded field, no format code.
 func (h *Handlers) export(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 
@@ -34,8 +31,7 @@ func (h *Handlers) export(w http.ResponseWriter, r *http.Request) {
 		`SELECT user_id, started_at, raw_file_path FROM activities WHERE id = $1`, activityID,
 	).Scan(&ownerID, &startedAt, &rawPath)
 	if err != nil || ownerID != userID {
-		// Same 404 for "not yours" and "doesn't exist" as the other
-		// per-activity endpoints — see samples() in handlers.go.
+		// Same 404 for "not yours" and "doesn't exist" — see samples().
 		http.Error(w, "activity not found", http.StatusNotFound)
 		return
 	}
@@ -58,8 +54,7 @@ type exportSettings struct {
 	Sex           *string  `json:"sex"`
 }
 
-// exportActivity is every figure WFF stores for a ride, minus internal-only
-// columns (user_id, raw_file_path) — the raw file travels alongside instead.
+// exportActivity is every stored ride figure but user_id and raw_file_path; the raw file travels alongside.
 type exportActivity struct {
 	ID                   int64     `json:"id"`
 	ExternalUID          string    `json:"external_uid"`
@@ -81,12 +76,7 @@ type exportActivity struct {
 	rawFilePath          *string
 }
 
-// meExport bundles a rider's own data into one ZIP: profile settings, every
-// activity's stored figures, and each activity's original uploaded file
-// (#639) — a DSGVO-style full export, not just a single ride. Samples
-// (GPS/power/heart rate) are already inside those raw files at full
-// fidelity, so they are deliberately not also dumped as a second, redundant
-// JSON representation.
+// meExport zips profile, ride figures and raw files; samples live in the raw files, not again as JSON.
 func (h *Handlers) meExport(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 

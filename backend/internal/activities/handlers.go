@@ -1,5 +1,4 @@
-// Package activities implements the .fit upload HTTP endpoint, wiring
-// fitparse (decode) and ingest (persist) together behind the auth middleware.
+// Package activities serves a rider's rides over HTTP: upload, list, ride detail, story, export and sharing.
 package activities
 
 import (
@@ -25,8 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// maxUploadBytes is generous for .fit: even multi-hour rides at 1 Hz are
-// typically low single-digit MB.
+// maxUploadBytes is generous: even a multi-hour ride recorded at 1 Hz is a few MB of .fit.
 const maxUploadBytes = 50 << 20
 
 type Handlers struct {
@@ -40,8 +38,7 @@ func NewHandlers(pool *pgxpool.Pool, uploadDir string, weather *openmeteo.Client
 }
 
 func (h *Handlers) Register(mux *http.ServeMux) {
-	// The one endpoint that also accepts a device token, so an iOS Shortcut can
-	// post a ride without a browser session (#617).
+	// The only route that also takes a device token, so an iOS Shortcut can post a ride without a session.
 	mux.Handle("POST /api/activities", auth.RequireUploadAuth(h.pool)(http.HandlerFunc(h.upload)))
 	mux.Handle("GET /api/activities", auth.RequireAuth(h.pool)(http.HandlerFunc(h.list)))
 	mux.Handle("DELETE /api/activities/{id}", auth.RequireAuth(h.pool)(http.HandlerFunc(h.deleteActivity)))
@@ -57,18 +54,13 @@ func (h *Handlers) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/activities/{id}/share", auth.RequireAuth(h.pool)(http.HandlerFunc(h.getShare)))
 	mux.Handle("POST /api/activities/{id}/share", auth.RequireAuth(h.pool)(http.HandlerFunc(h.createShare)))
 	mux.Handle("DELETE /api/activities/{id}/share", auth.RequireAuth(h.pool)(http.HandlerFunc(h.revokeShare)))
-	// Public: the one endpoint in the app answered without a session (#641).
+	// Public: the only route in the app answered without a session.
 	mux.Handle("GET /api/share/{token}", http.HandlerFunc(h.publicShare))
-	// Android's share sheet posts here (#617). Deliberately not under /api:
-	// this is a navigation the browser performs, and it answers with a
-	// redirect into the app rather than with JSON.
+	// Android's share sheet navigates here, so it lives outside /api and answers with a redirect, not JSON.
 	mux.Handle("POST /share-target", auth.RequireAuth(h.pool)(http.HandlerFunc(h.shareTarget)))
 }
 
-// story returns the ride explained in plain language (#601): what kind of
-// session it was, what it did to the rider, and why it felt that way. The
-// wording and the thresholds behind it live in analyze.RideStory — this
-// handler only gathers the facts.
+// story explains the ride in plain language; the wording and its thresholds live in analyze.RideStory.
 func (h *Handlers) story(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 
@@ -136,8 +128,7 @@ func (h *Handlers) loadRideForStory(ctx context.Context, activityID int64) (ride
 	return ride, err
 }
 
-// addWeather is best-effort context: a ride that was never enriched (or has
-// no GPS) simply gets no wind/temperature statement.
+// addWeather is best effort: an unenriched ride simply gets no wind or temperature statement.
 func (h *Handlers) addWeather(ctx context.Context, ride *rideForStory) {
 	_ = h.pool.QueryRow(ctx, `
 		SELECT avg(headwind_mps), avg(temperature_celsius)
@@ -146,14 +137,9 @@ func (h *Handlers) addWeather(ctx context.Context, ride *rideForStory) {
 	).Scan(&ride.facts.HeadwindMps, &ride.facts.TemperatureCelsius)
 }
 
-// addPriorRides loads the baselines the comparison statements measure against.
-// Earlier rides only: including this ride (or later ones) in its own
-// baseline would flatten exactly the difference the comparison shows.
-// Average speed comes along as the baseline for riders with neither power
-// nor heart rate, where TSS is always NULL (#606).
-// ponytail: last 30 rides is plenty for a median; widen if the baseline
-// ever needs to be season-aware.
+// addPriorRides loads earlier rides only, as this ride in its own baseline would flatten the difference.
 func (h *Handlers) addPriorRides(ctx context.Context, ride *rideForStory) error {
+	// ponytail: the last 30 rides suffice for a median; widen the window if it must become season-aware.
 	rows, err := h.pool.Query(ctx, `
 		SELECT training_stress_score,
 		       CASE WHEN NOT indoor AND moving_seconds > 0 AND distance_meters > 0
@@ -175,6 +161,7 @@ func (h *Handlers) addPriorRides(ctx context.Context, ride *rideForStory) error 
 		if tss != nil {
 			ride.facts.PriorTSS = append(ride.facts.PriorTSS, *tss)
 		}
+		// Speed is the only baseline for riders without power or pulse, whose TSS is always NULL.
 		if speedKmh != nil {
 			ride.facts.PriorSpeedsKmh = append(ride.facts.PriorSpeedsKmh, *speedKmh)
 		}
@@ -188,16 +175,13 @@ func (h *Handlers) addCourse(ctx context.Context, ride *rideForStory) error {
 	return err
 }
 
-// addMilestones loads the personal records, own history only (#636).
 func (h *Handlers) addMilestones(ctx context.Context, ride *rideForStory) error {
 	var err error
 	ride.facts.Milestones, err = analyze.PriorBests(ctx, h.pool, ride.ownerID, ride.facts.StartedAt)
 	return err
 }
 
-// addEndurance: endurance quality needs heart rate plus either power or
-// speed, and only says something on a steady aerobic ride — analyze decides
-// that, this just supplies the samples and the two steadiness inputs.
+// addEndurance only supplies samples and steadiness inputs; analyze decides whether the ride says anything.
 func (h *Handlers) addEndurance(ctx context.Context, ride *rideForStory) error {
 	endurance, err := h.enduranceOf(ctx, ride.activityID, ride.facts.IntensityFactor, ride.avgPower, ride.normalizedPower)
 	ride.facts.Endurance = endurance
@@ -210,10 +194,7 @@ func (h *Handlers) addObservedMax(ctx context.Context, ride *rideForStory) error
 	return err
 }
 
-// addZones says where the pulse actually sat during the ride (#621) — the
-// average alone hides whether this was steady or four hard efforts with
-// rests. Without a real threshold, the rider's own observed maximum stands in
-// when it looks like a real effort (#624).
+// addZones shows where the pulse sat; without a set threshold, a plausible observed maximum stands in.
 func (h *Handlers) addZones(ctx context.Context, ride *rideForStory) error {
 	effectiveLthr, assumedLthr := analyze.EffectiveLTHR(ride.lthrBpm, ride.observedMax, ride.facts.BirthYear)
 	zones, err := analyze.ActivityZones(ctx, h.pool, ride.activityID, effectiveLthr, assumedLthr)
@@ -221,10 +202,7 @@ func (h *Handlers) addZones(ctx context.Context, ride *rideForStory) error {
 	return err
 }
 
-// courseStats loads the raw track plus the stored hourly wind vectors and
-// derives the route statistics that need neither power nor heart rate. Returns
-// nil when the ride has no usable GPS — then there simply is no course to talk
-// about, which is not an error.
+// courseStats is nil without usable GPS: then there is no course to talk about, which is not an error.
 func (h *Handlers) courseStats(ctx context.Context, activityID int64) (*analyze.CourseStats, error) {
 	samples, err := h.courseSamples(ctx, activityID)
 	if err != nil || len(samples) < 2 {
@@ -293,28 +271,17 @@ type activitySummary struct {
 	MovingSeconds       int       `json:"moving_seconds"`
 	DistanceMeters      *float64  `json:"distance_meters"`
 	TrainingStressScore *float64  `json:"training_stress_score"`
-	// Added for the ride-vs-ride comparison view (#595) — cheap to carry on
-	// every list row, no reason for a per-activity round trip just for two
-	// numbers the table already has.
+	// Carried on every row, so comparing two rides needs no extra request per ride.
 	AvgPowerWatts *float64 `json:"avg_power_watts"`
 	AvgHeartRate  *float64 `json:"avg_heart_rate"`
-	// IsShared surfaces the #641 share-link status in the list (#649) — until
-	// now a rider could only see it by opening the ride.
-	IsShared bool `json:"is_shared"`
-	// Indoor is a ride on a trainer (#1954): the list shows its time, heart
-	// rate and load instead of distance and speed.
-	Indoor bool `json:"indoor"`
-	// Zones is the ride's character at a glance in the list (#633) — nil
-	// without enough recorded pulse, same rule as the ride-detail zones.
+	IsShared      bool     `json:"is_shared"`
+	Indoor        bool     `json:"indoor"` // a ride on a trainer
+	// Zones is nil without enough recorded pulse, the same rule as on the ride detail.
 	Zones *analyze.ZoneShares `json:"zones,omitempty"`
-	// BikeID is nil for rides uploaded before a bike existed, or without an
-	// active bike set (#637) — the bulk-assignment view (#729) uses exactly
-	// this to find what still needs backfilling.
+	// BikeID is nil for rides uploaded without an active bike; the bulk assignment backfills exactly these.
 	BikeID *int64 `json:"bike_id"`
 }
 
-// list returns the requesting person's activities, most recent first — the
-// Ride-Liste view's data source (#572).
 func (h *Handlers) list(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 
@@ -359,8 +326,7 @@ func (h *Handlers) activitySummaries(ctx context.Context, userID int64) ([]activ
 	return activities, rows.Err()
 }
 
-// Fahrt-Charakter auf einen Blick (#633): derselbe Schwellenpuls-Pfad wie
-// Ride-Detail und Dashboard (#624), sonst widersprechen sich die Ansichten.
+// addZoneShares shares the threshold path of ride detail and dashboard, so the views agree.
 func (h *Handlers) addZoneShares(ctx context.Context, userID int64, activities []activitySummary) error {
 	var lthrBpm, birthYear *int
 	if err := h.pool.QueryRow(ctx,
@@ -393,12 +359,7 @@ func activityIDs(activities []activitySummary) []int64 {
 	return ids
 }
 
-// deleteActivity removes a ride and everything derived from it (#701 — the
-// web UI had no way to undo an accidental double-upload, e.g. after a
-// samples-COPY failure that left the rider unsure whether the first attempt
-// had actually gone through, see #700). Samples/laps/weather buckets/shares/
-// power-curve points all cascade via their FK to activities (ON DELETE
-// CASCADE, same as the CLI's user-delete), so one statement is enough.
+// deleteActivity needs one statement: samples, laps, weather, shares and power curve cascade via their FKs.
 func (h *Handlers) deleteActivity(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 	activityID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -415,9 +376,7 @@ func (h *Handlers) deleteActivity(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not delete activity", http.StatusInternalServerError)
 		return
 	}
-	// Best effort: the row (and everything cascaded from it) is already gone
-	// either way — a leftover .fit on disk is a cleanup nit, not a reason to
-	// tell the rider their delete failed.
+	// Best effort: the rows are gone either way, and a leftover .fit is a cleanup nit, not a failed delete.
 	if rawPath != nil {
 		if err := os.Remove(*rawPath); err != nil && !os.IsNotExist(err) {
 			log.Printf("delete activity %d: could not remove raw file %s: %v", activityID, *rawPath, err)
@@ -426,10 +385,7 @@ func (h *Handlers) deleteActivity(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// getActivityBike answers which bike (if any) is credited with this ride —
-// there is no generic GET /api/activities/{id} to piggyback on, so the
-// reassignment dropdown on the ride-detail page (#730) gets its own small
-// endpoint, same shape as getShare/createShare.
+// getActivityBike exists because there is no GET /api/activities/{id} the ride page could read bike_id from.
 func (h *Handlers) getActivityBike(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 	activityID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -449,11 +405,7 @@ func (h *Handlers) getActivityBike(w http.ResponseWriter, r *http.Request) {
 	}{bikeID})
 }
 
-// updateActivityBike lets a rider correct which bike a single ride is
-// credited to (#730) — until now bike_id was only ever set automatically at
-// upload time from the rider's active bike (#637), with no way to fix a
-// wrong assignment afterwards. bike_id: null clears it (e.g. a ride on a
-// borrowed bike).
+// updateActivityBike reassigns one ride; bike_id null clears it, e.g. for a ride on a borrowed bike.
 func (h *Handlers) updateActivityBike(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 	activityID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -483,12 +435,7 @@ func (h *Handlers) updateActivityBike(w http.ResponseWriter, r *http.Request) {
 	}{body.BikeID})
 }
 
-// bulkAssignBike backfills bike_id on rides uploaded before a bike existed,
-// or without an active bike set (#729) — a rider adopting #637 can have
-// dozens of unassigned rides, and doing that one at a time would be needless
-// friction. Deliberately allows assigning to a retired bike: backfilling
-// history is exactly the case where the rider may be attributing old rides
-// to a bike they no longer own.
+// bulkAssignBike deliberately accepts a retired bike: backfilling history often credits a bike since sold.
 func (h *Handlers) bulkAssignBike(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 	var body struct {
@@ -538,10 +485,7 @@ type sampleDTO struct {
 	Resistance                      *int     `json:"resistance"`
 }
 
-// samples returns an activity's raw time series (GPS track, elevation,
-// power, heart rate) for the Ride-Detail view (#572): map, elevation
-// profile, power/HR curve. Ownership is checked explicitly — RequireAuth
-// only proves who's asking, not that the activity is theirs.
+// samples checks ownership itself: RequireAuth proves who is asking, not that the ride is theirs.
 func (h *Handlers) samples(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 
@@ -554,8 +498,7 @@ func (h *Handlers) samples(w http.ResponseWriter, r *http.Request) {
 	var ownerID int64
 	err = h.pool.QueryRow(r.Context(), `SELECT user_id FROM activities WHERE id = $1`, activityID).Scan(&ownerID)
 	if err != nil || ownerID != userID {
-		// Same response whether the activity doesn't exist or belongs to
-		// someone else — don't leak which via the status code.
+		// One 404 for missing and foreign rides, so the status code does not reveal which ids exist.
 		http.Error(w, "activity not found", http.StatusNotFound)
 		return
 	}
@@ -613,8 +556,6 @@ type lapDTO struct {
 	MaxSpeedMps    *float64  `json:"max_speed_mps"`
 }
 
-// laps returns an activity's device-recorded splits (#589) for a simple
-// splits table on the Ride-Detail view. Same ownership check as samples().
 func (h *Handlers) laps(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 
@@ -670,9 +611,7 @@ type weatherSummaryDTO struct {
 	BucketsEnriched       int      `json:"buckets_enriched"`
 }
 
-// weatherSummary returns the activity's average wind/temperature context
-// (see internal/enrich) for the Ride-Detail view. BucketsEnriched == 0 means
-// not yet enriched (or no GPS data) — not an error, just nothing to show.
+// weatherSummary with BucketsEnriched 0 means not enriched yet or no GPS: nothing to show, not an error.
 func (h *Handlers) weatherSummary(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 
@@ -752,15 +691,10 @@ func (h *Handlers) upload(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(`{"activity_id":` + strconv.FormatInt(activityID, 10) + `}`))
 }
 
-// errInvalidFit separates "this file isn't a ride" from "we failed to store
-// it". The two need different HTTP answers, and the share target needs to tell
-// them apart to word what the rider ends up seeing.
+// errInvalidFit tells "not a ride" from "could not store it": each gets its own HTTP answer and share text.
 var errInvalidFit = errors.New("invalid .fit file")
 
-// ingestRide is the upload pipeline without the HTTP shell: parse, keep the
-// raw file, insert, analyse, kick off enrichment. Shared by the JSON upload
-// endpoint and the Android share target (#617), which differ only in how they
-// answer.
+// ingestRide is the upload pipeline without HTTP, shared by the upload endpoint and the Android share target.
 func (h *Handlers) ingestRide(ctx context.Context, userID int64, raw []byte) (int64, error) {
 	act, err := fitparse.Parse(raw)
 	if err != nil {
@@ -777,19 +711,14 @@ func (h *Handlers) ingestRide(ctx context.Context, userID int64, raw []byte) (in
 	activityID, err := ingest.Store(ctx, h.pool, userID, act, externalUID)
 	if err != nil {
 		if errors.Is(err, ingest.ErrDuplicateActivity) {
-			// rawPath is deterministic from externalUID, so on a duplicate it's
-			// either the pre-existing file untouched or overwritten with
-			// identical bytes — either way it still correctly belongs to the
-			// original activity row. Do not remove it.
+			// rawPath derives from externalUID, so on a duplicate the file still belongs to the original ride.
 			return 0, err
 		}
 		os.Remove(rawPath) // genuine failure: no activity row references this file
 		return 0, err
 	}
 
-	// bike_id comes from the rider's currently active bike (#637) — never
-	// asked at upload time, so a rider who rides one bike never sees the
-	// question at all.
+	// The active bike, never asked at upload, so a rider with one bike never sees the question.
 	if _, err := h.pool.Exec(ctx, `
 		UPDATE activities SET raw_file_path = $1,
 			bike_id = (SELECT active_bike_id FROM users WHERE id = $3)
@@ -799,19 +728,12 @@ func (h *Handlers) ingestRide(ctx context.Context, userID int64, raw []byte) (in
 		return 0, err
 	}
 
-	// NP/IF/TSS: pure CPU work over samples already on disk, no external
-	// API call like enrichment — safe to compute synchronously. A failure
-	// here just leaves those columns NULL; it doesn't invalidate the upload
-	// itself (the activity + samples are already correctly stored).
+	// Pure CPU over stored samples, so synchronous; a failure only leaves NP/IF/TSS NULL, the upload stands.
 	if err := analyze.Activity(ctx, h.pool, activityID); err != nil {
 		log.Printf("analyze: activity %d: %v", activityID, err)
 	}
 
-	// Best-effort immediate attempt: usually a no-op wait (ERA5 has ~5 day
-	// lag) or a no-op for GPS-less rides, but occasionally data is already
-	// there. Uses its own background context — the HTTP response has
-	// already gone out by the time this runs. The retry poller (started in
-	// main) is the durable path; this is purely a latency optimization.
+	// Latency shortcut only (ERA5 lags ~5 days, the poller is the durable path); it outlives the request.
 	go func() {
 		if _, err := enrich.Activity(context.Background(), h.pool, h.weather, activityID); err != nil {
 			log.Printf("enrich: immediate attempt for activity %d: %v", activityID, err)
@@ -821,14 +743,7 @@ func (h *Handlers) ingestRide(ctx context.Context, userID int64, raw []byte) (in
 	return activityID, nil
 }
 
-// shareTarget receives a .fit shared from another app on Android and answers
-// with a redirect into the ride it just created.
-//
-// It redirects rather than returning JSON because the browser is performing a
-// navigation: whatever comes back is what the person ends up looking at. A
-// failure therefore has to land somewhere sensible too, which is why the error
-// cases redirect to the upload page with a reason rather than rendering a bare
-// status code at someone who just shared a file.
+// shareTarget redirects even on failure: the browser navigates, so each outcome lands on a readable page.
 func (h *Handlers) shareTarget(w http.ResponseWriter, r *http.Request) {
 	userID, ok := auth.UserID(r.Context())
 	if !ok {
@@ -858,8 +773,7 @@ func (h *Handlers) shareTarget(w http.ResponseWriter, r *http.Request) {
 	activityID, err := h.ingestRide(r.Context(), userID, raw)
 	switch {
 	case errors.Is(err, ingest.ErrDuplicateActivity):
-		// Sharing the same ride twice is a normal slip, not a failure worth an
-		// error page.
+		// Sharing a ride twice is a normal slip, not worth an error page.
 		redirectAfterShare(w, r, "schon-vorhanden")
 		return
 	case errors.Is(err, errInvalidFit):
@@ -891,11 +805,6 @@ func (h *Handlers) saveRawFile(userID int64, externalUID string, raw []byte) (st
 	return path, nil
 }
 
-// enduranceOf loads what the efficiency calculation needs and hands the
-// steadiness judgement to analyze. Variability (NP/average power) is the
-// standard way to tell a steady ride from an interval session; without power
-// there is no such measure, so a neutral 1.0 is passed and the intensity
-// check plus the duration floor carry the decision.
 func (h *Handlers) enduranceOf(ctx context.Context, activityID int64, intensityFactor, avgPower, normalizedPower *float64) (*analyze.Efficiency, error) {
 	samples, err := h.effortSamples(ctx, activityID)
 	if err != nil {
@@ -908,6 +817,7 @@ func (h *Handlers) enduranceOf(ctx context.Context, activityID int64, intensityF
 	return &efficiency, nil
 }
 
+// variabilityOf is NP/average power, or a neutral 1.0 without power, so intensity and duration decide.
 func variabilityOf(avgPower, normalizedPower *float64) float64 {
 	if avgPower != nil && normalizedPower != nil && *avgPower > 0 {
 		return *normalizedPower / *avgPower

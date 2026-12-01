@@ -21,8 +21,7 @@ type deviceTokenUse struct {
 	token   string
 }
 
-// A device token sits in cleartext in an iOS Shortcut on a phone that syncs through iCloud, so the checks
-// that matter are the negative ones: everything but an upload is 401, and a revoked token stops at once.
+// A device token lives in cleartext in a synced iOS Shortcut, so it may upload and do nothing else.
 func TestDeviceTokenOnlyUploadsAndStopsWhenRevoked(t *testing.T) {
 	srv := startTestServer(t, noWeatherYet)
 	username := fmt.Sprintf("device-token-test-%d", time.Now().UnixNano())

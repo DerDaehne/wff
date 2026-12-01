@@ -54,7 +54,7 @@ func storyURL(srv *testServer, activityID int64) string {
 	return fmt.Sprintf("%s/api/activities/%d/story", srv.url, activityID)
 }
 
-// pinLocalTimeZone fixes the zone the story subtitle renders the start time in, so golden files hold on any host.
+// pinLocalTimeZone fixes the zone the subtitle renders the start time in, so golden files hold on any host.
 func pinLocalTimeZone(t *testing.T, loc *time.Location) {
 	previous := time.Local
 	time.Local = loc

@@ -10,16 +10,14 @@ import (
 	"github.com/DerDaehne/wff/internal/fitparse/fitfixture"
 )
 
-// shareTargetUse is a logged-in browser that does not follow redirects, because the Location header is what
-// the share target answers; following it would only fetch the SPA shell.
+// shareTargetUse's browser does not follow redirects: the Location header is the answer under test.
 type shareTargetUse struct {
 	srv     *testServer
 	browser *http.Client
 	created time.Time
 }
 
-// Android performs a navigation, so where the share target sends the browser is the result a rider sees,
-// failures included.
+// Android navigates, so where the share target sends the browser is what the rider sees, failures included.
 func TestShareTargetRedirectsEveryOutcomeToAReadablePage(t *testing.T) {
 	srv := startTestServer(t, noWeatherYet)
 	browser := srv.registerRider(t, fmt.Sprintf("share-test-%d", time.Now().UnixNano()), "Share Test")

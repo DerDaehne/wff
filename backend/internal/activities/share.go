@@ -13,20 +13,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// shareStatus is what the owner's UI needs to render the "shared" badge and
-// the copy/revoke controls (#641). The full share URL is built client-side
-// from window.location.origin — no new server config for a public base URL.
+// shareStatus has no URL: the client builds it from its own origin, so the server needs no public base URL.
 type shareStatus struct {
 	Active    bool       `json:"active"`
 	Token     *string    `json:"token,omitempty"`
 	CreatedAt *time.Time `json:"created_at,omitempty"`
 }
 
-// publicRideSummary is everything a share link reveals to someone without a
-// login — stats only, deliberately. No lat/lon, no samples, no calorie text
-// (that references the owner's weight/age): the only place in the app where
-// data reaches a person who never authenticated, so the shape is a short,
-// explicit allow-list rather than a trimmed-down copy of the owner's view.
+// publicRideSummary allow-lists what a viewer without login sees: stats, never position, samples or calories.
 type publicRideSummary struct {
 	StartedAt           time.Time `json:"started_at"`
 	Sport               string    `json:"sport"`
@@ -42,8 +36,7 @@ func (h *Handlers) ownsActivity(ctx context.Context, userID, activityID int64) b
 	return err == nil && owner == userID
 }
 
-// shareStatusFor is the activity's current, non-revoked share, or an
-// inactive status if it has never been shared (or was revoked).
+// shareStatusFor is the ride's non-revoked share, or an inactive status if there is none.
 func (h *Handlers) shareStatusFor(ctx context.Context, activityID int64) (shareStatus, error) {
 	var token string
 	var createdAt time.Time
@@ -78,9 +71,7 @@ func (h *Handlers) getShare(w http.ResponseWriter, r *http.Request) {
 	writeActivitiesJSON(w, status)
 }
 
-// createShare is idempotent — a double click (or an already-shared ride)
-// returns the existing active token instead of creating a second one, so a
-// ride never quietly accumulates multiple valid links.
+// createShare is idempotent, so a double click never leaves a ride with two valid links.
 func (h *Handlers) createShare(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 	activityID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -104,9 +95,7 @@ func (h *Handlers) createShare(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not create share", http.StatusInternalServerError)
 		return
 	}
-	// Stored as-is, not hashed like a session token: this token only grants
-	// read access to one ride's stats, not the account, so the risk it
-	// guards against doesn't justify a hash-and-compare lookup.
+	// Stored unhashed, unlike a session token: it only reads one ride's stats, never the account.
 	token := base64.RawURLEncoding.EncodeToString(tokenBytes)
 
 	if _, err := h.pool.Exec(r.Context(),
@@ -142,10 +131,7 @@ func (h *Handlers) revokeShare(w http.ResponseWriter, r *http.Request) {
 	writeActivitiesJSON(w, shareStatus{Active: false})
 }
 
-// publicShare is the one endpoint in the whole app that answers without
-// RequireAuth — a revoked or never-created token gets the same 404 as a
-// nonexistent one, so probing tokens can't distinguish "wrong" from
-// "revoked".
+// publicShare needs no login; a revoked token gets the 404 of a wrong one, so probing learns nothing.
 func (h *Handlers) publicShare(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 

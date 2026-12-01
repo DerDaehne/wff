@@ -1,7 +1,6 @@
 package activities_test
 
-// End-to-end tests against a real Postgres instance, a real HTTP server, a real passkey login and real files
-// on disk; they skip when DATABASE_URL is unset (see backend/README.md).
+// End-to-end tests on a live Postgres, a real HTTP server and passkey login; they skip without DATABASE_URL.
 
 import (
 	"bytes"
@@ -47,7 +46,7 @@ func TestUploadStoresAValidRideAndRejectsTheRest(t *testing.T) {
 	})
 }
 
-// uploadKeepingRawFile uploads a valid ride and checks that its raw file landed in the rider's upload directory.
+// uploadKeepingRawFile uploads a valid ride and checks its raw file landed in the rider's upload directory.
 func uploadKeepingRawFile(t *testing.T, srv *testServer, client *http.Client, validFIT []byte) string {
 	t.Helper()
 	body, status := doUploadMultipart(t, client, srv.url, validFIT)
@@ -112,7 +111,7 @@ func TestUploadEnrichesTheRideWithoutWaitingForThePoller(t *testing.T) {
 	}
 }
 
-// awaitEnrichmentRows polls until the ride has enrichment rows or the deadline passes, and returns their count.
+// awaitEnrichmentRows polls the ride's enrichment row count until it is above 0 or the deadline passes.
 func awaitEnrichmentRows(t *testing.T, srv *testServer, activityID int64, within time.Duration) int {
 	t.Helper()
 	deadline := time.Now().Add(within)
