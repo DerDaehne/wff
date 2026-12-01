@@ -7,19 +7,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Heart-rate zones turn one average number into what a ride actually was
-// (#621). An hour at a steady easy pace and an hour with four hard efforts
-// share the same average heart rate and are completely different training.
-//
-// The zone model is the usual one relative to threshold heart rate (Friel):
-// the boundaries below are percentages of LTHR. They are percentages rather
-// than fixed pulse values because a threshold of 150 and one of 185 describe
-// the same effort at the same percentage.
-//
-// The names are the point, not the numbers. "Zone 3" means nothing to someone
-// who has never read a training book; "zügig — der teuerste Kompromiss" does.
-
-// Zone is one band, its share of the ride, and what it means in words.
 type Zone struct {
 	Key     string  `json:"key"`
 	Name    string  `json:"name"`
@@ -28,19 +15,15 @@ type Zone struct {
 	Share   float64 `json:"share"`
 }
 
-// ZoneDistribution is the time spent per zone plus what the split says.
 type ZoneDistribution struct {
 	Zones        []Zone      `json:"zones"`
 	TotalSeconds int         `json:"total_seconds"`
 	Statements   []Statement `json:"statements"`
-	// Assumed marks zones built from an observed maximum heart rate instead
-	// of a real threshold — a looser stand-in the rider hasn't confirmed by
-	// riding an actual threshold effort (#624).
+	// Assumed: built on an observed maximum pulse, not a threshold the rider confirmed.
 	Assumed bool `json:"assumed,omitempty"`
 }
 
-// zoneDefs are the bands in ascending order. minPctLTHR is the lower edge; the
-// upper edge is the next zone's lower edge, and the last zone is open-ended.
+// zoneDefs are Friel's bands by lower edge in % of LTHR, ascending; the last one is open-ended.
 var zoneDefs = []struct {
 	key, name, meaning string
 	minPctLTHR         float64
@@ -52,9 +35,7 @@ var zoneDefs = []struct {
 	{"vo2", "Ganz hart", "Über deiner Schwelle. Nur in kurzen Intervallen haltbar, und danach brauchst du echte Erholung.", 100},
 }
 
-// zoneForRatio picks the band a pulse-derived intensity falls into. It is the
-// same table the zone chart buckets on, which is the point: a ride the chart
-// calls "Grundlage" cannot be titled "harte Einheit" above it (#630).
+// zoneForRatio uses the chart's own table, so a ride the chart calls "Grundlage" can't be titled hard.
 func zoneForRatio(ratio float64) int {
 	band := 0
 	for i, z := range zoneDefs {
@@ -65,40 +46,25 @@ func zoneForRatio(ratio float64) int {
 	return band
 }
 
-// aerobicMaxRatioHR is where a heart-rate intensity stops describing the
-// aerobic base: the top of the endurance band, which is the range decoupling
-// and EF are meant to be read in. Its power-side counterpart is
-// efficiencyMaxIF, and the two numbers differ because the scales do — resting
-// pulse already sits near 40 % of threshold, so IF_hr never reaches the low
-// values a power IF shows on an easy ride.
+// aerobicMaxRatioHR tops the endurance band; above efficiencyMaxIF as resting pulse is ~40 % of threshold.
 var aerobicMaxRatioHR = zoneDefs[2].minPctLTHR / 100
 
 const (
-	// greyZoneMaxShare — above this much time in the tempo band the week has
-	// drifted into the pattern that costs the most and returns the least. The
-	// polarised-training literature puts the useful upper bound at roughly a
-	// fifth of total time; a quarter is where it is worth saying something.
+	// greyZoneMaxShare: polarised training keeps the tempo band near a fifth; a quarter is worth a word.
 	greyZoneMaxShare = 0.25
-	// hardMinShare — under this, nothing in the week was hard enough to be a
-	// stimulus at all.
+	// hardMinShare: under it nothing in the week was hard enough to be a stimulus.
 	hardMinShare = 0.02
 	// easyTargetShare is the "80" in 80/20.
 	easyTargetShare = 0.80
-	// zoneVerdictMinSeconds — under three hours of recorded pulse in a week,
-	// one ride decides the whole distribution.
+	// zoneVerdictMinSeconds: with less pulse a week, one ride decides the whole distribution.
 	zoneVerdictMinSeconds = 3 * 3600
-	// zoneRideMinSeconds — the same idea for a single ride: under ten minutes
-	// of pulse there is no distribution worth showing.
+	// zoneRideMinSeconds: under ten minutes of pulse a ride has no distribution worth showing.
 	zoneRideMinSeconds = 600
-	// zoneMixedHardShare — above this much time above threshold, a ride is an
-	// interval session whatever its biggest band says.
+	// zoneMixedHardShare: above it a ride is an interval session, whatever its biggest band says.
 	zoneMixedHardShare = 0.15
 )
 
-// ZoneBounds converts the percentage model into the absolute pulse values that
-// the database aggregation buckets on. Returns the lower edges of zones 2..n:
-// width_bucket puts everything below the first edge into bucket 0, which is
-// exactly zone 1.
+// ZoneBounds are the lower edges of zones 2..n in bpm: width_bucket puts everything below into zone 1.
 func ZoneBounds(lthrBpm int) []float64 {
 	bounds := make([]float64, 0, len(zoneDefs)-1)
 	for _, z := range zoneDefs[1:] {
@@ -107,7 +73,6 @@ func ZoneBounds(lthrBpm int) []float64 {
 	return bounds
 }
 
-// distribution turns raw per-zone seconds into zones with names and shares.
 func distribution(seconds []int) ZoneDistribution {
 	out := ZoneDistribution{Zones: make([]Zone, len(zoneDefs))}
 	for i, def := range zoneDefs {
@@ -125,8 +90,7 @@ func distribution(seconds []int) ZoneDistribution {
 	return out
 }
 
-// shares collapses the five bands into the three that training distribution is
-// actually judged on: easy, the grey middle, and hard.
+// shares collapses the bands into the three a training distribution is judged on.
 func (d ZoneDistribution) shares() (easy, grey, hard float64) {
 	for _, z := range d.Zones {
 		switch z.Key {
@@ -141,8 +105,7 @@ func (d ZoneDistribution) shares() (easy, grey, hard float64) {
 	return easy, grey, hard
 }
 
-// RideZones is the distribution for a single ride, said in one sentence: which
-// band the ride mostly lived in.
+// RideZones names the band the ride mostly lived in; false under zoneRideMinSeconds of pulse.
 func RideZones(seconds []int) (ZoneDistribution, bool) {
 	d := distribution(seconds)
 	if d.TotalSeconds < zoneRideMinSeconds {
@@ -156,11 +119,7 @@ func RideZones(seconds []int) (ZoneDistribution, bool) {
 		}
 	}
 
-	// An interval session spends most of its minutes recovering, so its biggest
-	// band is "ganz locker" — which would print as the ride's character
-	// directly under the card calling that same ride hard, and the pair reads
-	// as a bug. Once a real part of the ride was above threshold, the split is
-	// the honest summary, not the largest slice of it.
+	// An interval ride mostly recovers, so its biggest band would contradict the card calling it hard.
 	if easy, grey, hard := d.shares(); hard >= zoneMixedHardShare {
 		return ZoneDistribution{
 			Zones:        d.Zones,
@@ -192,9 +151,7 @@ func RideZones(seconds []int) (ZoneDistribution, bool) {
 	return d, true
 }
 
-// WeeklyZones judges the distribution over a block of weeks — the level at
-// which it means anything. A single ride in the grey zone is a ride; a month of
-// them is a training pattern.
+// WeeklyZones judges a block of weeks: one grey-zone ride is a ride, a month of them a pattern.
 func WeeklyZones(seconds []int) ZoneDistribution {
 	d := distribution(seconds)
 	if d.TotalSeconds < zoneVerdictMinSeconds {
@@ -248,12 +205,7 @@ func weeklyZonesAdvice(easy, grey, hard float64) string {
 	}
 }
 
-// zoneSeconds aggregates time per zone in the database rather than pulling
-// every sample across the wire: the answer is five numbers, and for a week's
-// worth of rides the samples behind them are hundreds of thousands of rows.
-//
-// The zone edges travel as a parameter, so the model stays defined in Go
-// (zoneDefs) and this query knows nothing about training theory.
+// zoneSeconds sums in the database: five numbers instead of a week's hundreds of thousands of samples.
 func zoneSeconds(ctx context.Context, pool *pgxpool.Pool, activityIDs []int64, lthrBpm int) ([]int, error) {
 	seconds := make([]int, len(zoneDefs))
 	if len(activityIDs) == 0 || lthrBpm <= 0 {
@@ -289,9 +241,7 @@ func zoneSeconds(ctx context.Context, pool *pgxpool.Pool, activityIDs []int64, l
 	return seconds, rows.Err()
 }
 
-// zoneSecondsPerActivity is zoneSeconds grouped per ride instead of summed
-// across all of them — a list view needs each ride's own split, not one
-// number for the whole set.
+// zoneSecondsPerActivity is zoneSeconds split per ride, for list rows.
 func zoneSecondsPerActivity(ctx context.Context, pool *pgxpool.Pool, activityIDs []int64, lthrBpm int) (map[int64][]int, error) {
 	out := map[int64][]int{}
 	if len(activityIDs) == 0 || lthrBpm <= 0 {
@@ -332,25 +282,20 @@ func zoneSecondsPerActivity(ctx context.Context, pool *pgxpool.Pool, activityIDs
 	return out, rows.Err()
 }
 
-// ZoneShare is one band's colour key and share — enough for a list row to
-// paint a bar, nothing a card needs (name/meaning/statements).
+// ZoneShare is just enough for a list row to paint its bar.
 type ZoneShare struct {
 	Key   string  `json:"key"`
 	Share float64 `json:"share"`
 }
 
-// ZoneShares is the lightweight per-ride view for list endpoints (#633).
+// ZoneShares is the lightweight per-ride view for list endpoints.
 type ZoneShares struct {
 	Zones []ZoneShare `json:"zones"`
-	// Assumed marks shares built from an observed maximum instead of a real
-	// threshold — same meaning as ZoneDistribution.Assumed (#624).
+	// Assumed means the same as ZoneDistribution.Assumed.
 	Assumed bool `json:"assumed,omitempty"`
 }
 
-// ActivityZoneShares is ActivityZones for many rides at once, trimmed to
-// what a list row can show. Rides with too little recorded pulse are simply
-// absent from the result — the same "no bar rather than a wrong one" rule
-// RideZones itself applies.
+// ActivityZoneShares leaves out rides with too little pulse, like RideZones: no bar beats a wrong one.
 func ActivityZoneShares(ctx context.Context, pool *pgxpool.Pool, activityIDs []int64, lthrBpm *int, assumed bool) (map[int64]ZoneShares, error) {
 	if lthrBpm == nil || len(activityIDs) == 0 {
 		return nil, nil
@@ -375,10 +320,7 @@ func ActivityZoneShares(ctx context.Context, pool *pgxpool.Pool, activityIDs []i
 	return out, nil
 }
 
-// ActivityZones is the per-ride distribution, or nothing if the rider has no
-// threshold heart rate — real or assumed (#624) — configured. assumed marks
-// the distribution as built off an observed maximum rather than a real
-// threshold, for callers that resolved lthrBpm via EffectiveLTHR.
+// ActivityZones is nil without a threshold; assumed marks one resolved from the max pulse by EffectiveLTHR.
 func ActivityZones(ctx context.Context, pool *pgxpool.Pool, activityID int64, lthrBpm *int, assumed bool) (*ZoneDistribution, error) {
 	if lthrBpm == nil {
 		return nil, nil
@@ -395,15 +337,10 @@ func ActivityZones(ctx context.Context, pool *pgxpool.Pool, activityID int64, lt
 	return &d, nil
 }
 
-// RecentZones is the same over the rider's recent weeks — the level at which
-// the distribution is a training pattern rather than one afternoon. assumed
-// marks the distribution as built off an observed maximum rather than a real
-// threshold, for callers that resolved lthrBpm via EffectiveLTHR.
+// RecentZones judges the last zoneWeeks; assumed marks a threshold resolved from the max pulse.
 func RecentZones(ctx context.Context, pool *pgxpool.Pool, userID int64, lthrBpm *int, assumed bool) (ZoneDistribution, error) {
 	if lthrBpm == nil {
-		// Without a threshold there is nothing to say about zones, but plenty to
-		// say about that: the profile already estimates one from the rider's own
-		// rides (#609).
+		// Without a threshold, point to the profile, which usually has an estimate from the rider's rides.
 		return ZoneDistribution{Statements: []Statement{{
 			Kind: "hint_profile",
 			Text: "Für Pulsbereiche fehlt dein Schwellenpuls. Ohne ihn lässt sich nicht sagen, was für " +
@@ -443,6 +380,5 @@ func RecentZones(ctx context.Context, pool *pgxpool.Pool, userID int64, lthrBpm 
 	return d, nil
 }
 
-// zoneWeeks is the window the distribution is judged over: long enough to be a
-// pattern, short enough to still describe how the rider trains now.
+// zoneWeeks: long enough to be a pattern, short enough to describe how the rider trains now.
 const zoneWeeks = 4

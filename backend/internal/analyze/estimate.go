@@ -7,49 +7,31 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// The 20-minute test is the established way to arrive at FTP without a lab:
-// ride 20 minutes as hard as you can hold, take 95 % of the average power.
-// The same window's average heart rate stands in for LTHR.
-//
-// The point here is that the effort does NOT have to be a deliberate test.
-// Any ride containing a hard, sustained 20 minutes carries the same
-// information, which is how intervals.icu derives its "Auto FTP" — and it is
-// the only way a rider who has never heard of FTP will ever get one.
+// Any hard 20 minutes serve as the classic FTP test: 95 % of their power, and their pulse for LTHR.
 const (
 	estimateWindow    = 20 * time.Minute
 	ftpFromTwentyMin  = 0.95
 	lthrFromTwentyMin = 0.95
-	// estimateHistoryDays bounds how far back to look. Beyond a season the
-	// number says more about who you used to be than who you are.
+	// estimateHistoryDays: older rides say more about who the rider was than who they are.
 	estimateHistoryDays = 90
 )
 
-// Estimate is a value derived from real rides, together with where it came
-// from. The provenance is not decoration: a suggested FTP that the rider
-// cannot trace back to a ride is indistinguishable from a made-up number.
+// Estimate names its ride: an FTP the rider cannot trace back to a ride looks made up.
 type Estimate struct {
-	// Value is already the derived threshold (95 % applied), not the raw
-	// 20-minute average.
+	// Value is the threshold (95 % applied), not the raw 20-minute average.
 	Value      int       `json:"value"`
 	Best20Min  int       `json:"best_20min"`
 	ActivityID int64     `json:"activity_id"`
 	RiddenAt   time.Time `json:"ridden_at"`
 }
 
-// Estimates holds what could be derived for one rider. A nil field means the
-// history does not support that estimate — never a zero value.
+// Estimates fields are nil when the history supports no estimate, never zero.
 type Estimates struct {
 	FTPWatts *Estimate `json:"ftp_watts"`
 	LTHRBpm  *Estimate `json:"lthr_bpm"`
 }
 
-// EstimateThresholds scans a rider's recent rides for the best sustained
-// 20-minute effort and derives FTP and LTHR from it.
-//
-// ponytail: re-scans the raw samples of up to 90 days of rides per call. That
-// is seconds of arithmetic for a hobby rider's volume, and it keeps the
-// estimate honest when older rides are edited or deleted. Cache it in a column
-// if the profile page ever gets slow.
+// ponytail: rescans 90 days of samples per call, right after any edit; cache in a column if it slows.
 func EstimateThresholds(ctx context.Context, pool *pgxpool.Pool, userID int64) (Estimates, error) {
 	rides, err := recentEstimateRides(ctx, pool, userID)
 	if err != nil {
@@ -97,7 +79,7 @@ func recentEstimateRides(ctx context.Context, pool *pgxpool.Pool, userID int64) 
 	return rides, rows.Err()
 }
 
-// betterEstimate keeps current unless the ride's best 20 minutes beat it; a tie keeps the newer ride, seen first.
+// betterEstimate keeps current unless the ride's best 20 minutes beat it; on a tie the newer ride stays.
 func betterEstimate(current *Estimate, r estimateRide, values []*float64, times []time.Time, share float64) *Estimate {
 	best, ok := bestWindowAverage(values, times, estimateWindow)
 	if !ok {
@@ -146,13 +128,7 @@ func intPtrToFloat(v *int) *float64 {
 	return &f
 }
 
-// bestWindowAverage finds the highest average over any window of at least
-// `window` real time. It walks the samples rather than assuming a fixed
-// sampling rate — devices record at 1 Hz, every few seconds, or "smart"
-// (irregular), and a pause mid-ride leaves a gap of minutes.
-//
-// Weighted by the time each sample covers, so an irregularly sampled ride
-// cannot inflate its average by having more readings during the hard part.
+// bestWindowAverage is the best time-weighted average over any span of at least window, at any sample rate.
 func bestWindowAverage(values []*float64, times []time.Time, window time.Duration) (float64, bool) {
 	if len(values) != len(times) || len(values) < 2 {
 		return 0, false
@@ -164,19 +140,14 @@ func bestWindowAverage(values []*float64, times []time.Time, window time.Duratio
 	return bestSpanAverage(weighted, elapsed, window.Seconds())
 }
 
-// weightedPrefixSums are running sums of value*seconds and seconds; unbroken is false once a reading is missing.
+// weightedPrefixSums are running sums of value*seconds and seconds; false once a reading is missing.
 func weightedPrefixSums(values []*float64, times []time.Time) (weighted, elapsed []float64, unbroken bool) {
-	// Prefix sums of value*duration and of duration, over samples that have a
-	// value. A gap where the device recorded nothing simply contributes no
-	// duration, so a paused ride cannot fake a 20-minute effort.
 	n := len(values)
 	weighted = make([]float64, n)
 	elapsed = make([]float64, n)
 	for i := 1; i < n; i++ {
 		seconds := times[i].Sub(times[i-1]).Seconds()
-		// A gap longer than a minute is a stop, not a sample interval: it must
-		// not count towards the window, otherwise standing at a traffic light
-		// "extends" a 5-minute effort into 20.
+		// A gap over a minute is a stop: counted, a traffic light would stretch 5 hard minutes into 20.
 		if seconds <= 0 || seconds > 60 {
 			seconds = 0
 		}
@@ -185,8 +156,7 @@ func weightedPrefixSums(values []*float64, times []time.Time) (weighted, elapsed
 		if values[i] != nil {
 			weighted[i] += *values[i] * seconds
 		} else if seconds > 0 {
-			// A sample without a reading breaks the window: averaging over a
-			// stretch where the meter dropped out would overstate the effort.
+			// A missing reading breaks the window: averaging over a dropout would overstate the effort.
 			return nil, nil, false
 		}
 	}
@@ -198,12 +168,7 @@ func bestSpanAverage(weighted, elapsed []float64, wantSeconds float64) (float64,
 	best, found := 0.0, false
 	start := 0
 	for end := 1; end < len(elapsed); end++ {
-		// Shrink only while the window would STILL be long enough afterwards.
-		// Shrinking until it is merely "no longer too long" overshoots: with a
-		// sampling interval that doesn't divide the window evenly (18 s steps
-		// against 20 minutes) every span lands just below the threshold and no
-		// window is ever found. Real device data hit exactly that; 1 Hz test
-		// data did not.
+		// Shrink only while still long enough, or at 18 s steps every span lands just short of 20 minutes.
 		for start+1 < end && elapsed[end]-elapsed[start+1] >= wantSeconds {
 			start++
 		}
@@ -218,8 +183,7 @@ func bestSpanAverage(weighted, elapsed []float64, wantSeconds float64) (float64,
 	return best, found
 }
 
-// bestWindowAverageSplit handles rides where the sensor dropped out partway:
-// each continuous stretch of real readings is searched on its own.
+// bestWindowAverageSplit searches each stretch between sensor dropouts on its own.
 func bestWindowAverageSplit(values []*float64, times []time.Time, window time.Duration) (float64, bool) {
 	best, found := 0.0, false
 	start := 0

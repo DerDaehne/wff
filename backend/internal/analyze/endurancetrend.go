@@ -9,21 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// The endurance trend answers "is my aerobic base getting better?" over weeks
-// (#619), where a single ride's efficiency (efficiency.go) only answers it for
-// that ride.
-//
-// The hard part is not the arithmetic, it is the selection. Efficiency rises on
-// its own when a ride is shorter, flatter, or had a tailwind — a chart that
-// simply lines up every ride would mostly show route differences while reading
-// like a fitness curve. That is exactly the kind of misleading number #600 set
-// out to remove. So most of this file decides which rides may be compared with
-// each other at all, and refuses out loud when too few survive.
-
-// ComparableRide is one ride reduced to what the comparison needs. The values
-// all come from the activities row — no sample scan, because a trend over weeks
-// does not need per-second resolution, and the small difference against the
-// sample-weighted figure is the same for every ride in the series.
+// ComparableRide comes from the activities row: a weekly trend needs no per-second samples.
 type ComparableRide struct {
 	Start               time.Time
 	MovingSeconds       int
@@ -35,17 +21,14 @@ type ComparableRide struct {
 	IntensityFactor     *float64
 }
 
-// EnduranceWeek is one week's efficiency, expressed as something a rider can
-// picture: how much speed (or power) came out per 100 heartbeats.
+// EnduranceWeek is one week's output per 100 heartbeats, in the trend's Unit.
 type EnduranceWeek struct {
 	Start time.Time `json:"start"`
 	Rides int       `json:"rides"`
 	Value float64   `json:"value"`
 }
 
-// EnduranceTrend is the series plus what it means. Unit travels with the data
-// because the scale differs between the power and the speed variant, and the
-// two must never be drawn on the same axis.
+// EnduranceTrend carries its Unit: power and speed series differ in scale and must never share an axis.
 type EnduranceTrend struct {
 	Weeks      []EnduranceWeek `json:"weeks"`
 	FromPower  bool            `json:"from_power"`
@@ -54,32 +37,18 @@ type EnduranceTrend struct {
 }
 
 const (
-	// comparableBand is how far a ride may sit from the median before it stops
-	// being comparable — half as long to twice as long. Relative to the rider's
-	// own median rather than an absolute window, because "a normal ride" is 45
-	// minutes for one person and three hours for another.
+	// comparableBand: half to twice the rider's median, as a normal ride is 45 min for one, 3 h for another.
 	comparableBand = 2.0
-	// enduranceBlockDays is the window compared against the one before it,
-	// matching the four-week blocks the weekly view already uses.
+	// enduranceBlockDays matches the weekly view's four-week blocks.
 	enduranceBlockDays = 28
-	// enduranceMinRidesPerBlock — under three comparable rides per block a
-	// single good day decides the verdict.
+	// enduranceMinRidesPerBlock: with fewer, a single good day decides the verdict.
 	enduranceMinRidesPerBlock = 3
-	// enduranceMeaningfulPct is where a change stops being noise. Efficiency
-	// figures move a percent or two between rides on their own; a few percent
-	// across four weeks is the smallest change worth calling a direction.
+	// enduranceMeaningfulPct: rides vary a percent or two on their own; less than this is noise.
 	enduranceMeaningfulPct = 3.0
-	// beatsReference expresses the ratio per 100 heartbeats instead of per one
-	// — same trend, but a number with a size a person can picture.
+	// beatsReference gives the ratio per 100 beats: the same trend, as a number a person can picture.
 	beatsReference = 100
 )
 
-// WeeklyEnduranceTrend loads the rider's recent rides and derives the trend.
-//
-// Everything it needs is already on the activities row (average heart rate,
-// normalised power, distance, moving time) — the per-second sample scan that
-// efficiency.go does for a single ride would multiply by every ride here for a
-// resolution a weekly chart cannot show anyway.
 func WeeklyEnduranceTrend(ctx context.Context, pool *pgxpool.Pool, userID int64) (EnduranceTrend, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT started_at, moving_seconds, coalesce(distance_meters, 0),
@@ -111,15 +80,11 @@ func WeeklyEnduranceTrend(ctx context.Context, pool *pgxpool.Pool, userID int64)
 	return EnduranceTrendOf(rides, time.Now()), nil
 }
 
-// EnduranceTrendOf selects the comparable rides, aggregates them by week and
-// says which way things are going. `now` is a parameter so the honesty rules
-// can be tested without waiting for a calendar.
+// EnduranceTrendOf compares like rides only: shorter, flatter or tailwind rides raise efficiency anyway.
 func EnduranceTrendOf(rides []ComparableRide, now time.Time) EnduranceTrend {
 	steady := filterSteadyAerobic(rides)
 
-	// Power and speed efficiency are different quantities in different units —
-	// mixing them into one series would produce a step the moment a power meter
-	// is fitted or forgotten. Whichever there are more of wins; the rest drop.
+	// One source per series, or fitting a power meter shows as a step: the majority wins, the rest drop.
 	withPower := 0
 	for _, r := range steady {
 		if r.NormalizedPower != nil || r.AvgPower != nil {
@@ -150,9 +115,7 @@ func hasPower(r ComparableRide) bool {
 	return r.NormalizedPower != nil || r.AvgPower != nil
 }
 
-// filterSteadyAerobic applies the same rules a single ride has to pass in
-// efficiency.go: long enough for the aerobic system to settle, below threshold,
-// and not an interval session.
+// filterSteadyAerobic applies efficiency.go's single-ride rules: long enough, below threshold, steady.
 func filterSteadyAerobic(rides []ComparableRide) []ComparableRide {
 	var out []ComparableRide
 	for _, r := range rides {
@@ -174,13 +137,7 @@ func filterSteadyAerobic(rides []ComparableRide) []ComparableRide {
 	return out
 }
 
-// filterComparableShape drops rides whose shape differs too much from the
-// rider's normal one.
-//
-// Duration always matters: heart rate drifts upward over hours, so a two-hour
-// ride and a forty-minute ride produce different efficiency figures at
-// identical fitness. Climbing only matters without a power meter — watts are
-// watts uphill, but speed per heartbeat collapses on a climb.
+// filterComparableShape: pulse drifts over hours, so duration always counts; climbing only without power.
 func filterComparableShape(rides []ComparableRide, fromPower bool) []ComparableRide {
 	if len(rides) == 0 {
 		return nil
@@ -200,9 +157,7 @@ func filterComparableShape(rides []ComparableRide, fromPower bool) []ComparableR
 		if !withinBand(float64(r.MovingSeconds), medianDuration) {
 			continue
 		}
-		// A flat median makes the ratio meaningless (everything is "twice as
-		// hilly as nothing"), so the profile check only applies once there is
-		// enough climbing for it to describe anything.
+		// A flat median makes every climb twice as hilly, so this needs some climbing to compare to.
 		if !fromPower && medianClimb > 1 && !withinBand(climbRateOf(r), medianClimb) {
 			continue
 		}
@@ -211,8 +166,7 @@ func filterComparableShape(rides []ComparableRide, fromPower bool) []ComparableR
 	return out
 }
 
-// climbRateOf is metres of climbing per kilometre — the shape of the route,
-// independent of how far it went.
+// climbRateOf is metres climbed per kilometre.
 func climbRateOf(r ComparableRide) float64 {
 	if r.DistanceMeters <= 0 {
 		return 0
@@ -249,8 +203,7 @@ func efficiencyOf(r ComparableRide, fromPower bool) float64 {
 	return output / r.AvgHeartRate * beatsReference
 }
 
-// weeklyEfficiency averages by riding time, not by ride count — a two-hour ride
-// says more about endurance than a half-hour one.
+// weeklyEfficiency weights by riding time: a two-hour ride says more about endurance than a half-hour one.
 func weeklyEfficiency(rides []ComparableRide, fromPower bool) []EnduranceWeek {
 	type bucket struct {
 		valueSum, secondsSum float64
@@ -281,16 +234,14 @@ func weeklyEfficiency(rides []ComparableRide, fromPower bool) []EnduranceWeek {
 	return out
 }
 
-// weekStart snaps to Monday, matching date_trunc('week', …) in the weekly view
-// so both charts break the year at the same places.
+// weekStart is Monday, like date_trunc('week') in the weekly view, so both charts break on the same days.
 func weekStart(t time.Time) time.Time {
 	t = t.UTC()
 	offset := (int(t.Weekday()) + 6) % 7 // Monday = 0
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).AddDate(0, 0, -offset)
 }
 
-// enduranceStatements compares the last four weeks against the four before
-// them, or explains why it won't.
+// enduranceStatements compares the last four weeks with the four before, or says why it can't.
 func enduranceStatements(rides []ComparableRide, fromPower bool, now time.Time) []Statement {
 	recent, earlier := enduranceBlocks(rides, now)
 	if len(recent) < enduranceMinRidesPerBlock || len(earlier) < enduranceMinRidesPerBlock {
@@ -324,9 +275,7 @@ func enduranceStatements(rides []ComparableRide, fromPower bool, now time.Time) 
 			{Value: decimal(recentValue, 1), Unit: unit + "/100 Schläge", Label: "Jetzt"},
 			{Value: decimal(earlierValue, 1), Unit: unit + "/100 Schläge", Label: "Davor"},
 		},
-		// Its own kind, not "trend": this answers whether the aerobic base is
-		// growing, which is a different question from whether the weekly figures
-		// are — and the two sit next to each other on the dashboard.
+		// Not "trend": whether the aerobic base grows is another question than the weekly figures beside it.
 		Kind: "endurance_trend",
 	}}
 }
@@ -346,7 +295,6 @@ func enduranceBlocks(rides []ComparableRide, now time.Time) (recent, earlier []C
 	return recent, earlier
 }
 
-// enduranceChangeText says in words how the output per heartbeat moved between the two blocks.
 func enduranceChangeText(recentValue, earlierValue float64, fromPower bool) string {
 	changePct := (recentValue - earlierValue) / earlierValue * 100
 	output := "Tempo"

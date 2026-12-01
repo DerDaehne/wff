@@ -9,10 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ObservedMaxHR is the highest heart rate any ride has recorded, with the
-// ride it came from. It is not a maximal-effort test result — just the
-// hardest thing seen so far — and must be labelled as exactly that wherever
-// it appears (#624).
+// ObservedMaxHR is the hardest pulse seen so far, not a test result, and must be labelled as such.
 type ObservedMaxHR struct {
 	Bpm        int       `json:"bpm"`
 	ActivityID int64     `json:"activity_id"`
@@ -20,41 +17,22 @@ type ObservedMaxHR struct {
 }
 
 const (
-	// observedMaxPlausibleShare — below this share of the age-predicted
-	// maximum, the rider has simply never gone hard enough for the value to
-	// stand in for a real threshold test.
+	// observedMaxPlausibleShare: below it of the age-predicted max the rider never went hard enough to count.
 	observedMaxPlausibleShare = 0.80
-	// observedMaxCeilingShare — above this share of the age-predicted
-	// maximum, the reading is more likely a sensor artefact (an optical strap
-	// glitching on a bump, a dropped connection) than a real effort. A
-	// genuine outlier this far past prediction is rare; treating it as noise
-	// costs far less than the alternative, where one bad reading becomes the
-	// permanent "hardest ever" and quietly inflates every zone boundary and
-	// every HR-based IF/TSS built on it from then on.
+	// observedMaxCeilingShare: above it a reading is likely a sensor glitch that would inflate every zone.
 	observedMaxCeilingShare = 1.10
-	// absoluteMaxPlausibleBpm is the fallback ceiling for a rider with no
-	// birth year configured, so there's nothing to predict a maximum from —
-	// plausible() otherwise accepts anything in that case. No recorded human
-	// heart rate has approached this; it exists purely to catch instrument
-	// noise, not to second-guess a real outlier effort.
+	// absoluteMaxPlausibleBpm catches instrument noise when no birth year allows a prediction.
 	absoluteMaxPlausibleBpm = 230
-	// assumedLTHRShareOfMax is the commonly used rule of thumb for where
-	// threshold heart rate sits relative to maximum. Looser than a real
-	// 20-minute test, but the only way to offer zones before one has ever
-	// been ridden.
+	// assumedLTHRShareOfMax: the common rule of thumb for threshold vs. max, looser than a 20-minute test.
 	assumedLTHRShareOfMax = 0.92
 )
 
-// ageMaxHeartRate is the Tanaka formula (208 − 0.7 × age): a closer fit
-// across adult ages than the older "220 − age" rule of thumb. Only used here
-// to sanity-check an observed value — never shown to the rider as a number
-// of its own.
+// ageMaxHeartRate is Tanaka (208 − 0.7 × age), closer than "220 − age"; a sanity check, never shown.
 func ageMaxHeartRate(age int) float64 {
 	return 208 - 0.7*float64(age)
 }
 
-// ObservedMax finds the hardest heart rate on record for a rider, or nil if
-// no ride has ever recorded one.
+// ObservedMax is nil, without an error, when no ride recorded a pulse.
 func ObservedMax(ctx context.Context, pool *pgxpool.Pool, userID int64) (*ObservedMaxHR, error) {
 	var m ObservedMaxHR
 	err := pool.QueryRow(ctx, `
@@ -73,12 +51,7 @@ func ObservedMax(ctx context.Context, pool *pgxpool.Pool, userID int64) (*Observ
 	return &m, nil
 }
 
-// plausible reports whether the observed value is a believable stand-in for
-// a real maximal-effort test at the age the rider had when it was recorded —
-// not just the hardest ride so far, but hard enough to mean something, and
-// not so far past what's physiologically likely that it's probably a sensor
-// glitch instead. Without a birth year there is no age-based band to check
-// against, so only the absolute ceiling applies.
+// plausible: hard enough to count and short of a likely sensor glitch, judged at the rider's age on that day.
 func (m ObservedMaxHR) plausible(birthYear *int) bool {
 	if m.Bpm > absoluteMaxPlausibleBpm {
 		return false
@@ -92,11 +65,7 @@ func (m ObservedMaxHR) plausible(birthYear *int) bool {
 		float64(m.Bpm) <= observedMaxCeilingShare*predicted
 }
 
-// AssumedLTHR derives a stand-in threshold heart rate from the observed
-// maximum, for riders who have never ridden a real threshold test. False
-// when there is no observed max yet, or when it is not plausible enough to
-// build zones on (#624) — offering zones off a lazy day's ceiling would call
-// an easy ride "hard".
+// AssumedLTHR is false for an implausible max: zones off a lazy day's ceiling would call an easy ride hard.
 func AssumedLTHR(m *ObservedMaxHR, birthYear *int) (bpm int, ok bool) {
 	if m == nil || !m.plausible(birthYear) {
 		return 0, false
@@ -104,10 +73,7 @@ func AssumedLTHR(m *ObservedMaxHR, birthYear *int) (bpm int, ok bool) {
 	return int(float64(m.Bpm)*assumedLTHRShareOfMax + 0.5), true
 }
 
-// EffectiveLTHR is the threshold heart rate zones get built on: the rider's
-// own configured value always wins; only in its absence does the hardest
-// pulse ever recorded stand in, and only when it looks like a real effort.
-// Assumed marks that second case, so a page built on it can say so.
+// EffectiveLTHR prefers the rider's own threshold; assumed marks the stand-in from a plausible max pulse.
 func EffectiveLTHR(lthrBpm *int, observedMax *ObservedMaxHR, birthYear *int) (bpm *int, assumed bool) {
 	if lthrBpm != nil {
 		return lthrBpm, false

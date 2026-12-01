@@ -5,52 +5,28 @@ import (
 	"math"
 )
 
-// Efficiency describes how much speed or power a rider got per heartbeat, and
-// whether that held up to the end of the ride (#613).
-//
-// Efficiency Factor (EF) = normalised power / average heart rate. Rising EF at
-// the same heart rate over weeks means the aerobic base is improving. Aerobic
-// decoupling compares the first half of a ride against the second: under about
-// 5 % of drop-off the endurance held, well above it the ride fell apart
-// towards the end.
-//
-// Both numbers are worthless outside a steady, aerobic ride — which is why
-// most of this file is about refusing to answer rather than about the formula.
+// Efficiency is output per heartbeat (EF) and how far it fell in the ride's second half (decoupling).
 type Efficiency struct {
-	// Factor is power (or speed) per heart-rate beat. Unitless on purpose: it
-	// only means something compared against the same rider's other rides.
+	// Factor is unitless on purpose: it only compares against the same rider's other rides.
 	Factor float64
-	// DecouplingPct is how much Factor fell from the first half to the second.
-	// Positive means it fell.
+	// DecouplingPct is how far Factor fell from the first half to the second; positive means it fell.
 	DecouplingPct float64
-	// FromPower distinguishes NP/HR from speed/HR — the speed variant is
-	// affected by wind and gradient and is the weaker of the two.
+	// FromPower: NP per beat; speed per beat is the weaker variant, skewed by wind and gradient.
 	FromPower bool
 }
 
 const (
-	// efficiencyMinSeconds — under half an hour the two halves are too short
-	// for the second one to say anything about endurance.
+	// efficiencyMinSeconds: under half an hour the second half says nothing about endurance.
 	efficiencyMinSeconds = 1800
-	// efficiencyMaxIF — above this the ride was not aerobic, and EF stops
-	// describing the aerobic base. The usual guidance is to evaluate
-	// decoupling only on steady rides below threshold.
+	// efficiencyMaxIF: above it the ride was not aerobic; decoupling is read on steady rides below threshold.
 	efficiencyMaxIF = 0.85
-	// efficiencyMaxVariability — normalised power well above average power
-	// means a ragged, interval-like ride. NP/avg above this is not "steady"
-	// in any useful sense, and comparing its halves compares two different
-	// workouts.
+	// efficiencyMaxVariability: NP/avg above it is an interval-like ride whose halves are different workouts.
 	efficiencyMaxVariability = 1.10
-	// decouplingThresholdPct is where drop-off stops being normal drift and
-	// starts meaning the endurance gave out.
+	// decouplingThresholdPct: above this drop-off the endurance gave out; below it is normal drift.
 	decouplingThresholdPct = 5.0
 )
 
-// aerobicMaxIF is the ceiling above which a ride stops describing the aerobic
-// base. Power and pulse need different numbers because they are different
-// scales, not different opinions: an easy hour is IF 0.65 on power and 0.88 on
-// pulse, so one ceiling for both silently drops every heart-rate ride out of
-// the endurance analysis (#630).
+// aerobicMaxIF differs by scale, not opinion: an easy hour is IF 0.65 on power but 0.88 on pulse.
 func aerobicMaxIF(fromPower bool) float64 {
 	if fromPower {
 		return efficiencyMaxIF
@@ -58,8 +34,7 @@ func aerobicMaxIF(fromPower bool) float64 {
 	return aerobicMaxRatioHR
 }
 
-// EffortSample is one reading for the efficiency calculation. Speed stands in
-// for power when there is no power meter.
+// EffortSample is one reading; speed stands in for power without a power meter.
 type EffortSample struct {
 	Seconds      float64
 	PowerWatts   *float64
@@ -67,12 +42,7 @@ type EffortSample struct {
 	HeartRateBpm *float64
 }
 
-// EfficiencyOf computes EF and decoupling, or reports why it won't.
-//
-// The refusal reasons are returned rather than silently producing a number,
-// because "no value" and "value you should ignore" look identical downstream —
-// and a decoupling figure from an interval session would be read as a fitness
-// verdict.
+// EfficiencyOf refuses outside steady aerobic rides: an interval's decoupling would read as a verdict.
 func EfficiencyOf(samples []EffortSample, intensityFactor *float64, variability float64) (Efficiency, bool) {
 	var total float64
 	for _, s := range samples {
@@ -81,8 +51,6 @@ func EfficiencyOf(samples []EffortSample, intensityFactor *float64, variability 
 	if total < efficiencyMinSeconds {
 		return Efficiency{}, false
 	}
-	// Not steady: comparing the halves of an interval session compares two
-	// different workouts.
 	if variability > efficiencyMaxVariability {
 		return Efficiency{}, false
 	}
@@ -94,8 +62,6 @@ func EfficiencyOf(samples []EffortSample, intensityFactor *float64, variability 
 			break
 		}
 	}
-	// Not aerobic: EF describes the aerobic base, and a threshold effort is
-	// not one. Which ceiling applies depends on where the intensity came from.
 	if intensityFactor != nil && *intensityFactor > aerobicMaxIF(usesPower) {
 		return Efficiency{}, false
 	}
@@ -117,9 +83,7 @@ func EfficiencyOf(samples []EffortSample, intensityFactor *float64, variability 
 	}, true
 }
 
-// splitAt divides the ride at a point in elapsed time, not at a sample index —
-// sampling intervals vary, so the halves would otherwise be unequal in the
-// only dimension that matters.
+// splitAt divides at elapsed time, not at a sample index: sampling intervals vary.
 func splitAt(samples []EffortSample, seconds float64) (first, second []EffortSample) {
 	var elapsed float64
 	for i, s := range samples {
@@ -131,9 +95,7 @@ func splitAt(samples []EffortSample, seconds float64) (first, second []EffortSam
 	return samples, nil
 }
 
-// factorOf is output per heartbeat over a stretch, weighted by how long each
-// sample covers. Samples missing either half of the ratio are skipped rather
-// than counted as zero.
+// factorOf is time-weighted output per beat; samples missing either side are skipped, not counted as zero.
 func factorOf(samples []EffortSample) (float64, bool) {
 	var outputSum, hrSum, seconds float64
 	for _, s := range samples {
@@ -164,8 +126,7 @@ func factorOf(samples []EffortSample) (float64, bool) {
 	return avgOutput / avgHR, true
 }
 
-// efficiencyStatement puts the two numbers into words. Decoupling is the
-// interesting half: it is the one that says something a rider can act on.
+// efficiencyStatement words the decoupling: it is the half a rider can act on.
 func efficiencyStatement(e Efficiency) Statement {
 	source := "aus Tempo und Puls"
 	if e.FromPower {
