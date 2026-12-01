@@ -1,11 +1,16 @@
 package fitparse_test
 
 import (
+	"bytes"
 	"errors"
 	"testing"
 	"time"
 
+	"github.com/muktihari/fit/encoder"
+	"github.com/muktihari/fit/profile/basetype"
+	"github.com/muktihari/fit/profile/mesgdef"
 	"github.com/muktihari/fit/profile/typedef"
+	"github.com/muktihari/fit/proto"
 
 	"github.com/DerDaehne/wff/internal/fitparse"
 	"github.com/DerDaehne/wff/internal/fitparse/fitfixture"
@@ -317,4 +322,92 @@ func TestParseIndoor(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParseFileWithBadChecksumIsCorrupted(t *testing.T) {
+	data := fitfixture.ValidActivity(1, time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC), 5)
+	data[len(data)-1] ^= 0xFF
+
+	_, err := fitparse.Parse(data)
+	if !errors.Is(err, fitparse.ErrCorrupted) {
+		t.Fatalf("Parse(bad checksum) = %v, want ErrCorrupted", err)
+	}
+}
+
+var noActivityCases = []struct {
+	name     string
+	messages []proto.Message
+}{
+	{"a course file", []proto.Message{fileIDMesg(typedef.FileCourse), recordMesg()}},
+	{"an activity without a session", []proto.Message{fileIDMesg(typedef.FileActivity), recordMesg()}},
+	{"a session without elapsed time", []proto.Message{fileIDMesg(typedef.FileActivity), recordMesg(), sessionMesg(basetype.Uint32Invalid)}},
+}
+
+func TestParseFileWithoutCompleteActivityIsRejected(t *testing.T) {
+	for _, c := range noActivityCases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := fitparse.Parse(encodeFIT(t, c.messages...))
+			if !errors.Is(err, fitparse.ErrNoActivity) {
+				t.Fatalf("Parse = %v, want ErrNoActivity", err)
+			}
+		})
+	}
+}
+
+func TestParseSkipsLapWithoutElapsedTime(t *testing.T) {
+	data := encodeFIT(t, fileIDMesg(typedef.FileActivity), recordMesg(),
+		lapMesg(basetype.Uint32Invalid), lapMesg(10_000), sessionMesg(10_000))
+
+	act, err := fitparse.Parse(data)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if len(act.Laps) != 1 || act.Laps[0].ElapsedSeconds != 10 {
+		t.Fatalf("Laps = %+v, want only the 10 s lap", act.Laps)
+	}
+}
+
+var fixtureStart = time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
+
+func fileIDMesg(fileType typedef.File) proto.Message {
+	fileID := mesgdef.NewFileId(nil)
+	fileID.Type = fileType
+	fileID.Manufacturer = typedef.ManufacturerDevelopment
+	fileID.Product = 1
+	fileID.SerialNumber = 1
+	fileID.TimeCreated = fixtureStart
+	return fileID.ToMesg(nil)
+}
+
+func recordMesg() proto.Message {
+	rec := mesgdef.NewRecord(nil)
+	rec.Timestamp = fixtureStart
+	rec.HeartRate = 120
+	return rec.ToMesg(nil)
+}
+
+func lapMesg(elapsedMillis uint32) proto.Message {
+	lap := mesgdef.NewLap(nil)
+	lap.Timestamp = fixtureStart.Add(10 * time.Second)
+	lap.StartTime = fixtureStart
+	lap.TotalElapsedTime = elapsedMillis
+	return lap.ToMesg(nil)
+}
+
+func sessionMesg(elapsedMillis uint32) proto.Message {
+	session := mesgdef.NewSession(nil)
+	session.Timestamp = fixtureStart.Add(10 * time.Second)
+	session.StartTime = fixtureStart
+	session.Sport = typedef.SportCycling
+	session.TotalElapsedTime = elapsedMillis
+	return session.ToMesg(nil)
+}
+
+func encodeFIT(t *testing.T, messages ...proto.Message) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := encoder.New(&buf).Encode(&proto.FIT{Messages: messages}); err != nil {
+		t.Fatalf("encode FIT: %v", err)
+	}
+	return buf.Bytes()
 }
