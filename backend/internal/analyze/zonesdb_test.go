@@ -1,63 +1,22 @@
 package analyze
 
-// Needs Postgres via DATABASE_URL (skips without): zone sums run in SQL, where an off-by-one lands silently.
+// The zone sums run in SQL, where an off-by-one lands silently, so only a live database can check them.
 
 import (
-	"context"
-	"fmt"
-	"os"
 	"testing"
 	"time"
-
-	"github.com/DerDaehne/wff/internal/db"
 )
 
 func TestZoneSecondsCountsTimeNotSamples(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
-	}
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer pool.Close()
-
-	stamp := time.Now().UnixNano()
-	var userID int64
-	if err := pool.QueryRow(ctx,
-		`INSERT INTO users (username, display_name, lthr_bpm) VALUES ($1, $2, 160) RETURNING id`,
-		fmt.Sprintf("zones-test-%d", stamp), "Zones Test",
-	).Scan(&userID); err != nil {
-		t.Fatalf("insert test user: %v", err)
-	}
-
+	ctx, pool := openTestDatabase(t)
+	userID := insertTestRider(t, ctx, pool, "zones-rider", testRider{lthrBpm: new(160)})
 	start := time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
-	var activityID int64
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO activities (user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds)
-		VALUES ($1, $2, 'cycling', $3, 480, 480) RETURNING id`,
-		userID, fmt.Sprintf("zones-test-%d", stamp), start,
-	).Scan(&activityID); err != nil {
-		t.Fatalf("insert activity: %v", err)
-	}
+	activityID := insertTestRide(t, ctx, pool, userID, testRide{start: start, movingSeconds: 480})
 
 	// At LTHR 160 the edges are 129.6 / 144 / 150.4 / 160.
-	insert := func(offset, count, bpm int) {
-		t.Helper()
-		for i := range count {
-			if _, err := pool.Exec(ctx,
-				`INSERT INTO samples (activity_id, time, heart_rate) VALUES ($1, $2, $3)`,
-				activityID, start.Add(time.Duration(offset+i)*time.Second), bpm,
-			); err != nil {
-				t.Fatalf("insert sample: %v", err)
-			}
-		}
-	}
-	insert(0, 60, 120)   // recovery
-	insert(60, 60, 140)  // endurance
-	insert(420, 60, 155) // threshold, after a five-minute stop
+	insertHeartRateSamples(t, ctx, pool, activityID, start, 60, 120)                      // recovery
+	insertHeartRateSamples(t, ctx, pool, activityID, start.Add(60*time.Second), 60, 140)  // endurance
+	insertHeartRateSamples(t, ctx, pool, activityID, start.Add(420*time.Second), 60, 155) // threshold, after a five-minute stop
 
 	seconds, err := zoneSeconds(ctx, pool, []int64{activityID}, 160)
 	if err != nil {

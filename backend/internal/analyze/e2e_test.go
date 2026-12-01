@@ -1,6 +1,6 @@
 package analyze_test
 
-// Needs Postgres via DATABASE_URL and skips without it; drives the real HTTP handlers end to end.
+// Drives the real HTTP handlers end to end, so the load is checked as computed at upload, not only unit-tested.
 
 import (
 	"bytes"
@@ -13,33 +13,39 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/DerDaehne/wff/internal/activities"
 	"github.com/DerDaehne/wff/internal/analyze"
 	"github.com/DerDaehne/wff/internal/auth"
-	"github.com/DerDaehne/wff/internal/db"
 	"github.com/DerDaehne/wff/internal/fitparse/fitfixture"
 	"github.com/DerDaehne/wff/internal/openmeteo"
 	"github.com/DerDaehne/wff/internal/profile"
 	"github.com/descope/virtualwebauthn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestUploadComputesMetricsAndTrainingLoadReflectsThem(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
-	}
+	ctx, pool := openTestDatabase(t)
+	serverURL := startAnalyzeServer(t, pool)
+	client := registerPasskeyRider(t, ctx, pool, serverURL)
 
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer pool.Close()
+	// FTP must be set before the upload, or the power path computes no load at all.
+	patchJSON(t, client, serverURL+"/api/me/settings", `{"ftp_watts":250}`)
+	activityID := uploadFixtureRide(t, client, serverURL)
 
+	// The upload handler computes the load synchronously, so it is stored before the response: no polling.
+	if tss := storedTSS(t, ctx, pool, activityID); tss == nil || *tss <= 0 {
+		t.Fatalf("training_stress_score = %v, want a positive value computed automatically at upload", tss)
+	}
+	checkTrainingLoadShowsTheRide(t, client, serverURL)
+}
+
+// startAnalyzeServer serves the auth, profile, activities and analyze routes on a localhost origin passkeys accept.
+func startAnalyzeServer(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	uploadDir := t.TempDir()
 	listener, err := net.Listen("tcp", "localhost:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -48,10 +54,9 @@ func TestUploadComputesMetricsAndTrainingLoadReflectsThem(t *testing.T) {
 	server.Listener.Close()
 	server.Listener = listener
 
-	os.Setenv("WEBAUTHN_RPID", "localhost")
-	os.Setenv("WEBAUTHN_ORIGIN", "http://"+listener.Addr().String())
-	os.Setenv("COOKIE_SECURE", "false")
-
+	t.Setenv("WEBAUTHN_RPID", "localhost")
+	t.Setenv("WEBAUTHN_ORIGIN", "http://"+listener.Addr().String())
+	t.Setenv("COOKIE_SECURE", "false")
 	wa, err := auth.NewWebAuthn()
 	if err != nil {
 		t.Fatalf("NewWebAuthn: %v", err)
@@ -61,21 +66,23 @@ func TestUploadComputesMetricsAndTrainingLoadReflectsThem(t *testing.T) {
 	weatherServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"hourly":{"time":[],"temperature_2m":[],"wind_speed_10m":[],"wind_direction_10m":[],"precipitation":[]}}`))
 	}))
-	defer weatherServer.Close()
+	t.Cleanup(weatherServer.Close)
 
 	mux := http.NewServeMux()
 	auth.NewHandlers(pool, wa).Register(mux)
 	profile.NewHandlers(pool).Register(mux)
-	activities.NewHandlers(pool, t.TempDir(), openmeteo.New(weatherServer.URL)).Register(mux)
+	activities.NewHandlers(pool, uploadDir, openmeteo.New(weatherServer.URL)).Register(mux)
 	analyze.NewHandlers(pool).Register(mux)
 	server.Config.Handler = mux
 	server.Start()
-	defer server.Close()
+	t.Cleanup(server.Close)
+	return server.URL
+}
 
-	rp := virtualwebauthn.RelyingParty{Name: "WFF", ID: "localhost", Origin: server.URL}
-	stamp := time.Now().UnixNano()
-	username := fmt.Sprintf("analyze-e2e-%d", stamp)
-
+// registerPasskeyRider redeems a fresh invite with a virtual passkey and returns the signed-in client.
+func registerPasskeyRider(t *testing.T, ctx context.Context, pool *pgxpool.Pool, serverURL string) *http.Client {
+	t.Helper()
+	username := fmt.Sprintf("analyze-e2e-%d", time.Now().UnixNano())
 	token, err := auth.CreateInvite(ctx, pool, username, "Analyze E2E Test")
 	if err != nil {
 		t.Fatalf("CreateInvite: %v", err)
@@ -83,22 +90,25 @@ func TestUploadComputesMetricsAndTrainingLoadReflectsThem(t *testing.T) {
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}
 
-	attestationBody := getBody(t, client, server.URL+"/auth/invite/"+token, http.StatusOK)
+	attestationBody := getBody(t, client, serverURL+"/auth/invite/"+token, http.StatusOK)
 	attestationOptions, err := virtualwebauthn.ParseAttestationOptions(attestationBody)
 	if err != nil {
 		t.Fatalf("ParseAttestationOptions: %v", err)
 	}
+	rp := virtualwebauthn.RelyingParty{Name: "WFF", ID: "localhost", Origin: serverURL}
 	authenticator := virtualwebauthn.NewAuthenticator()
 	credential := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
 	attestationResponse := virtualwebauthn.CreateAttestationResponse(rp, authenticator, credential, *attestationOptions)
-	postRaw(t, client, server.URL+"/auth/invite/"+token, attestationResponse, http.StatusCreated)
+	postRaw(t, client, serverURL+"/auth/invite/"+token, attestationResponse, http.StatusCreated)
+	return client
+}
 
-	// FTP must be set before the upload, or the power path computes no load at all.
-	patchJSON(t, client, server.URL+"/api/me/settings", `{"ftp_watts":250}`)
-
+// uploadFixtureRide uploads a one-hour fitfixture ride with power and returns its activity id.
+func uploadFixtureRide(t *testing.T, client *http.Client, serverURL string) int64 {
+	t.Helper()
 	created := time.Date(2026, 7, 20, 8, 0, 0, 0, time.UTC)
-	validFIT := fitfixture.ValidActivity(888444, created, 3600) // 1h ride
-	uploadBody, status := doUploadMultipart(t, client, server.URL, validFIT)
+	validFIT := fitfixture.ValidActivity(888444, created, 3600)
+	uploadBody, status := doUploadMultipart(t, client, serverURL, validFIT)
 	if status != http.StatusCreated {
 		t.Fatalf("upload: status = %d, body: %s", status, uploadBody)
 	}
@@ -108,19 +118,13 @@ func TestUploadComputesMetricsAndTrainingLoadReflectsThem(t *testing.T) {
 	if err := json.Unmarshal(uploadBody, &uploaded); err != nil {
 		t.Fatalf("decode upload response: %v (body: %s)", err, uploadBody)
 	}
+	return uploaded.ActivityID
+}
 
-	// The upload handler computes the load synchronously, so it is stored before the response: no polling.
-	var tss *float64
-	if err := pool.QueryRow(ctx,
-		`SELECT training_stress_score FROM activities WHERE id = $1`, uploaded.ActivityID,
-	).Scan(&tss); err != nil {
-		t.Fatalf("query training_stress_score: %v", err)
-	}
-	if tss == nil || *tss <= 0 {
-		t.Fatalf("training_stress_score = %v, want a positive value computed automatically at upload", tss)
-	}
-
-	loadResp := getJSON(t, client, server.URL+"/api/training-load")
+// checkTrainingLoadShowsTheRide checks that /api/training-load starts on the ride's day with its TSS and gives a tip.
+func checkTrainingLoadShowsTheRide(t *testing.T, client *http.Client, serverURL string) {
+	t.Helper()
+	loadResp := getJSON(t, client, serverURL+"/api/training-load")
 	series, ok := loadResp["series"].([]any)
 	if !ok || len(series) == 0 {
 		t.Fatalf("training-load series = %v, want at least one day", loadResp["series"])

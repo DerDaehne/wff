@@ -1,75 +1,45 @@
 package analyze
 
-// Needs Postgres via DATABASE_URL and skips without it; backend/README.md shows how to start one.
-
 import (
 	"context"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/DerDaehne/wff/internal/db"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestYearReviewSumsAndPicksHighlights(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
-	}
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer pool.Close()
+	ctx, pool := openTestDatabase(t)
+	userID := insertTestRider(t, ctx, pool, "year-review-rider", testRider{})
 
-	stamp := time.Now().UnixNano()
-	var userID int64
-	if err := pool.QueryRow(ctx,
-		`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
-		fmt.Sprintf("yearreview-test-%d", stamp), "Year Review Test",
-	).Scan(&userID); err != nil {
-		t.Fatalf("insert test user: %v", err)
-	}
-
-	insert := func(month int, distance, gain, tss float64) int64 {
-		t.Helper()
-		var id int64
-		if err := pool.QueryRow(ctx, `
-			INSERT INTO activities
-				(user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds,
-				 distance_meters, elevation_gain_meters, training_stress_score)
-			VALUES ($1, $2, 'cycling', $3, 3600, 3600, $4, $5, $6) RETURNING id`,
-			userID, fmt.Sprintf("yearreview-test-%d-%d", stamp, month),
-			time.Date(2026, time.Month(month), 15, 10, 0, 0, 0, time.UTC),
-			distance, gain, tss,
-		).Scan(&id); err != nil {
-			t.Fatalf("insert activity: %v", err)
-		}
-		return id
-	}
-
-	longestID := insert(3, 150_000, 500, 80)
-	hardestID := insert(7, 50_000, 200, 250)
-	insert(1, 30_000, 100, 50)
-
+	longestID := insertRideIn2026(t, ctx, pool, userID, 3, 150_000, 500, 80)
+	hardestID := insertRideIn2026(t, ctx, pool, userID, 7, 50_000, 200, 250)
+	insertRideIn2026(t, ctx, pool, userID, 1, 30_000, 100, 50)
 	// A ride the year before must not leak into 2026's sums.
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO activities
-			(user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds, distance_meters)
-		VALUES ($1, $2, 'cycling', $3, 3600, 3600, 999999)`,
-		userID, fmt.Sprintf("yearreview-test-%d-prevyear", stamp),
-		time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC),
-	); err != nil {
-		t.Fatalf("insert prior-year activity: %v", err)
-	}
+	insertTestRide(t, ctx, pool, userID, testRide{
+		start:          time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC),
+		movingSeconds:  3600,
+		distanceMeters: new(999999.0),
+	})
 
 	review, err := YearReviewFor(ctx, pool, userID, 2026)
 	if err != nil {
 		t.Fatalf("YearReviewFor: %v", err)
 	}
+	checkYearReview2026(t, review, longestID, hardestID)
 
+	empty, err := YearReviewFor(ctx, pool, userID, 2020)
+	if err != nil {
+		t.Fatalf("YearReviewFor empty year: %v", err)
+	}
+	if empty.RideCount != 0 || empty.HardestRide != nil || empty.LongestRide != nil {
+		t.Errorf("empty year = %+v, want zero rides and no highlights", empty)
+	}
+}
+
+// checkYearReview2026 checks the sums and highlights of the three 2026 rides insertRideIn2026 stored.
+func checkYearReview2026(t *testing.T, review YearReview, longestID, hardestID int64) {
+	t.Helper()
 	if review.RideCount != 3 {
 		t.Errorf("RideCount = %d, want 3 (the 2025 ride must not be counted)", review.RideCount)
 	}
@@ -88,12 +58,16 @@ func TestYearReviewSumsAndPicksHighlights(t *testing.T) {
 	if review.HardestRide == nil || review.HardestRide.ActivityID != hardestID {
 		t.Errorf("HardestRide = %+v, want activity %d", review.HardestRide, hardestID)
 	}
+}
 
-	empty, err := YearReviewFor(ctx, pool, userID, 2020)
-	if err != nil {
-		t.Fatalf("YearReviewFor empty year: %v", err)
-	}
-	if empty.RideCount != 0 || empty.HardestRide != nil || empty.LongestRide != nil {
-		t.Errorf("empty year = %+v, want zero rides and no highlights", empty)
-	}
+// insertRideIn2026 stores an hour's ride on the 15th of month with the given distance, climbing and load.
+func insertRideIn2026(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64, month int, distance, gain, tss float64) int64 {
+	t.Helper()
+	return insertTestRide(t, ctx, pool, userID, testRide{
+		start:               time.Date(2026, time.Month(month), 15, 10, 0, 0, 0, time.UTC),
+		movingSeconds:       3600,
+		distanceMeters:      &distance,
+		elevationGainMeters: &gain,
+		tss:                 &tss,
+	})
 }

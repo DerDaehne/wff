@@ -1,83 +1,27 @@
 package analyze
 
-// Needs Postgres via DATABASE_URL and skips without it; backend/README.md shows how to start one.
-
 import (
 	"context"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/DerDaehne/wff/internal/db"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestComputePowerCurveIndependentOfFTP(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
-	}
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer pool.Close()
-
-	stamp := time.Now().UnixNano()
+	ctx, pool := openTestDatabase(t)
 	// No FTP configured: the power curve must not wait for one.
-	var userID int64
-	if err := pool.QueryRow(ctx,
-		`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
-		fmt.Sprintf("powercurve-test-%d", stamp), "Power Curve Test",
-	).Scan(&userID); err != nil {
-		t.Fatalf("insert test user: %v", err)
-	}
-
+	userID := insertTestRider(t, ctx, pool, "power-curve-rider", testRider{})
 	start := time.Now().Add(-time.Hour)
-	var activityID int64
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO activities (user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds)
-		VALUES ($1, $2, 'cycling', $3, 40, 40) RETURNING id`,
-		userID, fmt.Sprintf("powercurve-test-%d", stamp), start,
-	).Scan(&activityID); err != nil {
-		t.Fatalf("insert activity: %v", err)
-	}
+	activityID := insertTestRide(t, ctx, pool, userID, testRide{start: start, movingSeconds: 40})
 	// 40 s at a constant 200 W: every window that fits averages 200, and longer ones get no point.
-	for i := range 40 {
-		if _, err := pool.Exec(ctx,
-			`INSERT INTO samples (activity_id, time, power_watts) VALUES ($1, $2, 200)`,
-			activityID, start.Add(time.Duration(i)*time.Second),
-		); err != nil {
-			t.Fatalf("insert sample: %v", err)
-		}
-	}
+	insertPowerSamples(t, ctx, pool, activityID, start, 40, 200)
 
 	if err := Activity(ctx, pool, activityID); err != nil {
 		t.Fatalf("Activity: %v", err)
 	}
 
-	rows, err := pool.Query(ctx,
-		`SELECT duration_seconds, watts FROM power_curve_points WHERE activity_id = $1 ORDER BY duration_seconds`,
-		activityID,
-	)
-	if err != nil {
-		t.Fatalf("query power_curve_points: %v", err)
-	}
-	defer rows.Close()
-
-	got := map[int]int{}
-	for rows.Next() {
-		var duration, watts int
-		if err := rows.Scan(&duration, &watts); err != nil {
-			t.Fatalf("scan: %v", err)
-		}
-		got[duration] = watts
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("rows: %v", err)
-	}
-
+	got := storedPowerCurve(t, ctx, pool, activityID)
 	for _, duration := range []int{5, 30} {
 		watts, ok := got[duration]
 		if !ok {
@@ -96,43 +40,11 @@ func TestComputePowerCurveIndependentOfFTP(t *testing.T) {
 }
 
 func TestComputePowerCurveWritesNothingWithoutPowerData(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
-	}
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer pool.Close()
-
-	stamp := time.Now().UnixNano()
-	var userID int64
-	if err := pool.QueryRow(ctx,
-		`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
-		fmt.Sprintf("powercurve-nopower-test-%d", stamp), "No Power Test",
-	).Scan(&userID); err != nil {
-		t.Fatalf("insert test user: %v", err)
-	}
-
+	ctx, pool := openTestDatabase(t)
+	userID := insertTestRider(t, ctx, pool, "no-power-rider", testRider{})
 	start := time.Now().Add(-time.Hour)
-	var activityID int64
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO activities (user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds)
-		VALUES ($1, $2, 'cycling', $3, 40, 40) RETURNING id`,
-		userID, fmt.Sprintf("powercurve-nopower-test-%d", stamp), start,
-	).Scan(&activityID); err != nil {
-		t.Fatalf("insert activity: %v", err)
-	}
-	for i := range 40 {
-		if _, err := pool.Exec(ctx,
-			`INSERT INTO samples (activity_id, time, heart_rate) VALUES ($1, $2, 140)`,
-			activityID, start.Add(time.Duration(i)*time.Second),
-		); err != nil {
-			t.Fatalf("insert sample: %v", err)
-		}
-	}
+	activityID := insertTestRide(t, ctx, pool, userID, testRide{start: start, movingSeconds: 40})
+	insertHeartRateSamples(t, ctx, pool, activityID, start, 40, 140)
 
 	if err := ComputePowerCurve(ctx, pool, activityID); err != nil {
 		t.Fatalf("ComputePowerCurve: %v", err)
@@ -150,55 +62,13 @@ func TestComputePowerCurveWritesNothingWithoutPowerData(t *testing.T) {
 }
 
 func TestPowerCurveOverTimeOrdersByDateAndIsolatesUsers(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
-	}
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer pool.Close()
+	ctx, pool := openTestDatabase(t)
+	rider := insertTestRider(t, ctx, pool, "Rider", testRider{})
+	older := insertRideWithTwentyMinuteBest(t, ctx, pool, rider, 20, 220)
+	newer := insertRideWithTwentyMinuteBest(t, ctx, pool, rider, 5, 250)
 
-	stamp := time.Now().UnixNano()
-	makeUser := func(name string) int64 {
-		t.Helper()
-		var id int64
-		if err := pool.QueryRow(ctx,
-			`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
-			fmt.Sprintf("powercurve-history-%d-%s", stamp, name), name,
-		).Scan(&id); err != nil {
-			t.Fatalf("insert user: %v", err)
-		}
-		return id
-	}
-	makeRide := func(userID int64, daysAgo int, watts1200 int) int64 {
-		t.Helper()
-		var activityID int64
-		if err := pool.QueryRow(ctx, `
-			INSERT INTO activities (user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds)
-			VALUES ($1, $2, 'cycling', $3, 1200, 1200) RETURNING id`,
-			userID, fmt.Sprintf("powercurve-history-%d-%d-%d", stamp, userID, daysAgo),
-			time.Now().Add(-time.Duration(daysAgo)*24*time.Hour),
-		).Scan(&activityID); err != nil {
-			t.Fatalf("insert activity: %v", err)
-		}
-		if _, err := pool.Exec(ctx,
-			`INSERT INTO power_curve_points (activity_id, duration_seconds, watts) VALUES ($1, 1200, $2)`,
-			activityID, watts1200,
-		); err != nil {
-			t.Fatalf("insert power_curve_point: %v", err)
-		}
-		return activityID
-	}
-
-	rider := makeUser("Rider")
-	older := makeRide(rider, 20, 220)
-	newer := makeRide(rider, 5, 250)
-
-	other := makeUser("Other")
-	makeRide(other, 5, 999) // must never appear in rider's history
+	other := insertTestRider(t, ctx, pool, "Other", testRider{})
+	insertRideWithTwentyMinuteBest(t, ctx, pool, other, 5, 999) // must never appear in rider's history
 
 	history, err := PowerCurveOverTime(ctx, pool, rider, 1200)
 	if err != nil {
@@ -222,4 +92,57 @@ func TestValidPowerCurveDuration(t *testing.T) {
 	if ValidPowerCurveDuration(90) {
 		t.Error("90 is not one of the fixed windows and should be rejected")
 	}
+}
+
+// insertPowerSamples records watts once a second, count samples from start on.
+func insertPowerSamples(t *testing.T, ctx context.Context, pool *pgxpool.Pool, activityID int64, start time.Time, count, watts int) {
+	t.Helper()
+	_, err := pool.Exec(ctx, `
+		INSERT INTO samples (activity_id, time, power_watts)
+		SELECT $1::bigint, $2::timestamptz + make_interval(secs => g), $4::int FROM generate_series(0, $3::int - 1) g`,
+		activityID, start, count, watts,
+	)
+	if err != nil {
+		t.Fatalf("insert power samples: %v", err)
+	}
+}
+
+// storedPowerCurve reads an activity's power-curve points as watts by window length in seconds.
+func storedPowerCurve(t *testing.T, ctx context.Context, pool *pgxpool.Pool, activityID int64) map[int]int {
+	t.Helper()
+	rows, err := pool.Query(ctx,
+		`SELECT duration_seconds, watts FROM power_curve_points WHERE activity_id = $1 ORDER BY duration_seconds`,
+		activityID,
+	)
+	if err != nil {
+		t.Fatalf("query power_curve_points: %v", err)
+	}
+	defer rows.Close()
+
+	curve := map[int]int{}
+	for rows.Next() {
+		var duration, watts int
+		if err := rows.Scan(&duration, &watts); err != nil {
+			t.Fatalf("scan: %v", err)
+		}
+		curve[duration] = watts
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("rows: %v", err)
+	}
+	return curve
+}
+
+// insertRideWithTwentyMinuteBest stores a 20-minute ride daysAgo days back with its 1200 s power-curve point.
+func insertRideWithTwentyMinuteBest(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64, daysAgo, watts int) int64 {
+	t.Helper()
+	start := time.Now().Add(-time.Duration(daysAgo) * 24 * time.Hour)
+	activityID := insertTestRide(t, ctx, pool, userID, testRide{start: start, movingSeconds: 1200})
+	if _, err := pool.Exec(ctx,
+		`INSERT INTO power_curve_points (activity_id, duration_seconds, watts) VALUES ($1, 1200, $2)`,
+		activityID, watts,
+	); err != nil {
+		t.Fatalf("insert power_curve_point: %v", err)
+	}
+	return activityID
 }

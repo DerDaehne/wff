@@ -1,67 +1,21 @@
 package analyze_test
 
-// Needs Postgres via DATABASE_URL and skips without it; backend/README.md shows how to start one.
-
 import (
 	"context"
-	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/DerDaehne/wff/internal/analyze"
-	"github.com/DerDaehne/wff/internal/db"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// A trainer-only rider is not sent up a hill, is asked for the weight, and gets the threshold test indoors.
 func TestDataGapsTrainerOnly(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
-	}
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer pool.Close()
+	ctx, pool := openTestDatabase(t)
+	userID := insertTestRider(t, ctx, pool, "trainer-only-rider", testRider{})
+	insertTrainerRides(t, ctx, pool, userID)
 
-	stamp := time.Now().UnixNano()
-	var userID int64
-	if err := pool.QueryRow(ctx,
-		`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
-		fmt.Sprintf("gaps-trainer-%d", stamp), "Trainer Gaps Test",
-	).Scan(&userID); err != nil {
-		t.Fatalf("insert test user: %v", err)
-	}
-	ride := func(name string, indoor bool, gain *float64, daysAgo int) {
-		t.Helper()
-		if _, err := pool.Exec(ctx, `
-			INSERT INTO activities (user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds,
-			                        avg_heart_rate, max_heart_rate, elevation_gain_meters, indoor)
-			VALUES ($1, $2, 'cycling', now() - make_interval(days => $3), 3600, 3600, 140, 170, $4, $5)`,
-			userID, fmt.Sprintf("%s-%d", name, stamp), daysAgo, gain, indoor,
-		); err != nil {
-			t.Fatalf("insert %s: %v", name, err)
-		}
-	}
-	keys := func(gaps []analyze.Gap) map[string]analyze.Gap {
-		m := map[string]analyze.Gap{}
-		for _, g := range gaps {
-			m[g.Key] = g
-		}
-		return m
-	}
-	estimate := analyze.Estimates{LTHRBpm: &analyze.Estimate{Value: 160}}
-
-	ride("trainer-1", true, nil, 3)
-	ride("trainer-2", true, nil, 10)
-	gaps, err := analyze.DataGaps(ctx, pool, userID, estimate)
-	if err != nil {
-		t.Fatalf("DataGaps: %v", err)
-	}
-	got := keys(gaps)
+	got := dataGapsByKey(t, ctx, pool, userID)
 	if _, ok := got[analyze.GapClimb]; ok {
 		t.Errorf("trainer only: climb gap shown")
 	}
@@ -71,30 +25,64 @@ func TestDataGapsTrainerOnly(t *testing.T) {
 	if g, ok := got[analyze.GapThreshold]; !ok || !strings.Contains(g.Instruction, "Trainer") || !strings.Contains(g.Unlocks, "Schätzung") {
 		t.Errorf("trainer only, estimate exists: threshold gap = %+v, want the trainer test with the estimate's words", g)
 	}
+}
 
-	ride("outside", false, ptr(12.0), 5)
-	got = keys(must(analyze.DataGaps(ctx, pool, userID, estimate)))
+func TestAnOutdoorRideBringsBackTheClimbGapAndTheOutdoorThresholdTest(t *testing.T) {
+	ctx, pool := openTestDatabase(t)
+	userID := insertTestRider(t, ctx, pool, "outdoor-rider", testRider{})
+	insertTrainerRides(t, ctx, pool, userID)
+	insertGapsRide(t, ctx, pool, userID, testRide{elevationGainMeters: new(12.0)}, 5)
+
+	got := dataGapsByKey(t, ctx, pool, userID)
 	if _, ok := got[analyze.GapClimb]; !ok {
 		t.Errorf("with an outdoor ride and no climb: climb gap missing")
 	}
 	if g := got[analyze.GapThreshold]; strings.Contains(g.Instruction, "Trainer") {
 		t.Errorf("with an outdoor ride: threshold test still the trainer one")
 	}
+}
 
+func TestAnEnteredThresholdRemovesTheThresholdGap(t *testing.T) {
+	ctx, pool := openTestDatabase(t)
+	userID := insertTestRider(t, ctx, pool, "threshold-rider", testRider{})
+	insertTrainerRides(t, ctx, pool, userID)
+	insertGapsRide(t, ctx, pool, userID, testRide{elevationGainMeters: new(12.0)}, 5)
 	if _, err := pool.Exec(ctx, `UPDATE users SET lthr_bpm = 160 WHERE id = $1`, userID); err != nil {
 		t.Fatalf("set lthr: %v", err)
 	}
-	got = keys(must(analyze.DataGaps(ctx, pool, userID, estimate)))
-	if _, ok := got[analyze.GapThreshold]; ok {
+
+	if _, ok := dataGapsByKey(t, ctx, pool, userID)[analyze.GapThreshold]; ok {
 		t.Errorf("threshold entered: threshold gap still shown")
 	}
 }
 
-func ptr[T any](v T) *T { return &v }
+// insertTrainerRides stores two indoor rides, 3 and 10 days back, without any climbing.
+func insertTrainerRides(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64) {
+	t.Helper()
+	insertGapsRide(t, ctx, pool, userID, testRide{indoor: true}, 3)
+	insertGapsRide(t, ctx, pool, userID, testRide{indoor: true}, 10)
+}
 
-func must[T any](v T, err error) T {
+// insertGapsRide stores ride daysAgo days back as an hour with heart rate, so only indoor and climbing vary.
+func insertGapsRide(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64, ride testRide, daysAgo int) {
+	t.Helper()
+	ride.start = time.Now().AddDate(0, 0, -daysAgo)
+	ride.movingSeconds = 3600
+	ride.avgHeartRate, ride.maxHeartRate = new(140.0), new(170.0)
+	insertTestRide(t, ctx, pool, userID, ride)
+}
+
+// dataGapsByKey runs analyze.DataGaps for a rider the app has an LTHR estimate for, indexed by gap key.
+func dataGapsByKey(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64) map[string]analyze.Gap {
+	t.Helper()
+	estimate := analyze.Estimates{LTHRBpm: &analyze.Estimate{Value: 160}}
+	gaps, err := analyze.DataGaps(ctx, pool, userID, estimate)
 	if err != nil {
-		panic(err)
+		t.Fatalf("DataGaps: %v", err)
 	}
-	return v
+	byKey := map[string]analyze.Gap{}
+	for _, g := range gaps {
+		byKey[g.Key] = g
+	}
+	return byKey
 }

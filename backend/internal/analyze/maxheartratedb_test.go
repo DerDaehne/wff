@@ -1,55 +1,18 @@
 package analyze
 
-// Needs Postgres via DATABASE_URL and skips without it; backend/README.md shows how to start one.
-
 import (
-	"context"
-	"fmt"
-	"os"
 	"testing"
 	"time"
-
-	"github.com/DerDaehne/wff/internal/db"
 )
 
 func TestObservedMaxPicksTheHardestRideOnRecord(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
-	}
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer pool.Close()
+	ctx, pool := openTestDatabase(t)
+	userID := insertTestRider(t, ctx, pool, "max-hr-rider", testRider{})
 
-	stamp := time.Now().UnixNano()
-	var userID int64
-	if err := pool.QueryRow(ctx,
-		`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
-		fmt.Sprintf("maxhr-test-%d", stamp), "Max HR Test",
-	).Scan(&userID); err != nil {
-		t.Fatalf("insert test user: %v", err)
-	}
-
-	insertRide := func(daysAgo int, maxHR *int) int64 {
-		t.Helper()
-		var id int64
-		if err := pool.QueryRow(ctx, `
-			INSERT INTO activities (user_id, external_uid, sport, started_at, elapsed_seconds, moving_seconds, max_heart_rate)
-			VALUES ($1, $2, 'cycling', now() - make_interval(days => $3), 3600, 3600, $4) RETURNING id`,
-			userID, fmt.Sprintf("maxhr-test-%d-%d", stamp, daysAgo), daysAgo, maxHR,
-		).Scan(&id); err != nil {
-			t.Fatalf("insert activity: %v", err)
-		}
-		return id
-	}
-
-	lower, higher := 170, 185
-	insertRide(10, &lower)
-	wantID := insertRide(3, &higher)
-	insertRide(1, nil) // uploaded but no HR strap that day
+	daysAgo := func(days int) time.Time { return time.Now().AddDate(0, 0, -days) }
+	insertTestRide(t, ctx, pool, userID, testRide{start: daysAgo(10), movingSeconds: 3600, maxHeartRate: new(170.0)})
+	wantID := insertTestRide(t, ctx, pool, userID, testRide{start: daysAgo(3), movingSeconds: 3600, maxHeartRate: new(185.0)})
+	insertTestRide(t, ctx, pool, userID, testRide{start: daysAgo(1), movingSeconds: 3600}) // no HR strap that day
 
 	got, err := ObservedMax(ctx, pool, userID)
 	if err != nil {
@@ -58,8 +21,8 @@ func TestObservedMaxPicksTheHardestRideOnRecord(t *testing.T) {
 	if got == nil {
 		t.Fatal("ObservedMax returned nil, want the 185 bpm ride")
 	}
-	if got.Bpm != higher {
-		t.Errorf("Bpm = %d, want %d", got.Bpm, higher)
+	if got.Bpm != 185 {
+		t.Errorf("Bpm = %d, want 185", got.Bpm)
 	}
 	if got.ActivityID != wantID {
 		t.Errorf("ActivityID = %d, want %d — the ride that actually recorded 185 bpm", got.ActivityID, wantID)
@@ -67,25 +30,8 @@ func TestObservedMaxPicksTheHardestRideOnRecord(t *testing.T) {
 }
 
 func TestObservedMaxIsNilWithoutAnyHeartRateData(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set — skipping live-Postgres integration test")
-	}
-	ctx := context.Background()
-	pool, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer pool.Close()
-
-	stamp := time.Now().UnixNano()
-	var userID int64
-	if err := pool.QueryRow(ctx,
-		`INSERT INTO users (username, display_name) VALUES ($1, $2) RETURNING id`,
-		fmt.Sprintf("maxhr-none-%d", stamp), "No HR Test",
-	).Scan(&userID); err != nil {
-		t.Fatalf("insert test user: %v", err)
-	}
+	ctx, pool := openTestDatabase(t)
+	userID := insertTestRider(t, ctx, pool, "no-hr-rider", testRider{})
 
 	got, err := ObservedMax(ctx, pool, userID)
 	if err != nil {
