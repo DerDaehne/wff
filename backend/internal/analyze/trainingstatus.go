@@ -5,21 +5,13 @@ import (
 	"math"
 )
 
-// trendWindowDays is how far back the "is my fitness going up or down?"
-// comparison looks. Four weeks: long enough that a single hard weekend doesn't
-// swing it, short enough to still be about now.
+// trendWindowDays: one hard weekend doesn't swing four weeks, and they are still about now.
 const trendWindowDays = 28
 
-// minDaysForTrend — below this there is no trend, only noise. Two weeks of
-// history cannot say whether fitness is building.
+// minDaysForTrend: two weeks of history cannot say whether fitness is building.
 const minDaysForTrend = 14
 
-// TrainingStatus answers "how am I doing?" in plain language, reusing the same
-// Story shape as a single ride (#601): a title that states the situation,
-// headline figures, and statements that explain them.
-//
-// The technical names stay, but in brackets behind the plain one — a rider who
-// looks CTL up elsewhere should still recognise it (#600, guideline 1).
+// TrainingStatus keeps CTL/ATL/TSB in brackets behind the plain names, so riders recognise them elsewhere.
 func TrainingStatus(series []DayLoad) Story {
 	if len(series) == 0 {
 		return Story{}
@@ -49,15 +41,7 @@ func TrainingStatus(series []DayLoad) Story {
 	return story
 }
 
-// trainingLevels translate CTL into something a rider can place themselves in.
-// CTL already IS the "training level score" — it just has no name and no scale,
-// so 41 says nothing about whether that is a lot.
-//
-// The boundaries are not invented. They follow the CTL ranges commonly cited
-// for weekly training volume: roughly 30–50 for recreational riders at 3–5 h a
-// week, 60–90 for committed amateurs at 8–12 h, 80–110 for club racers, 100–140
-// for elite amateurs, 140+ for professionals. Rounded to memorable numbers,
-// because the exact cut is far less meaningful than the band.
+// trainingLevels follow commonly cited CTL ranges by weekly hours, rounded: the band matters, not the cut.
 var trainingLevels = []struct {
 	upTo    float64
 	name    string
@@ -70,9 +54,7 @@ var trainingLevels = []struct {
 	{math.MaxFloat64, "Wettkampfniveau", "so viel wie ambitionierte Rennfahrer"},
 }
 
-// trainingLevel turns CTL into a named band plus how far through it you are.
-// Nil below minDaysForTrend: with a week of history the number describes the
-// last few days, not a training level.
+// trainingLevel is nil before minDaysForTrend: a week of history describes days, not a level.
 func trainingLevel(series []DayLoad) *Gauge {
 	if len(series) < minDaysForTrend {
 		return nil
@@ -93,8 +75,7 @@ func trainingLevel(series []DayLoad) *Gauge {
 	return nil
 }
 
-// Progress through the current band. The open-ended top band has no
-// "through" to speak of, so it simply reads full.
+// bandProgressPercent: the open-ended top band has no "through", so it reads full.
 func bandProgressPercent(ctl, lower, upTo float64) int {
 	if upTo == math.MaxFloat64 {
 		return 100
@@ -102,8 +83,6 @@ func bandProgressPercent(ctl, lower, upTo float64) int {
 	return int((ctl - lower) / (upTo - lower) * 100)
 }
 
-// formTitle states the situation. Bands follow the usual TSB reading: clearly
-// positive means rested, clearly negative means deep in a training block.
 func formTitle(tsb float64) string {
 	switch {
 	case tsb > 15:
@@ -141,9 +120,7 @@ func formExplanation(tsb float64) string {
 	}
 }
 
-// trendStatement is the answer to "werde ich besser?" — the question the whole
-// app exists for. Silent below minDaysForTrend rather than reading a trend into
-// two weeks of data.
+// trendStatement says whether fitness rises; below minDaysForTrend only that it cannot tell yet.
 func trendStatement(series []DayLoad) (Statement, bool) {
 	if len(series) < minDaysForTrend {
 		return Statement{
@@ -160,8 +137,7 @@ func trendStatement(series []DayLoad) (Statement, bool) {
 	back := series[max(0, len(series)-1-trendWindowDays)]
 	days := len(series) - 1 - max(0, len(series)-1-trendWindowDays)
 
-	// An absolute floor as well as a relative one: going from CTL 2 to 3 is
-	// +50 % and means nothing.
+	// An absolute floor too: CTL 2 to 3 is +50 % and means nothing.
 	delta := latest.CTL - back.CTL
 	relative := 0.0
 	if back.CTL > 0 {
@@ -191,8 +167,7 @@ func trendStatement(series []DayLoad) (Statement, bool) {
 	}, true
 }
 
-// signed keeps the plus sign on positive form values — "+12" reads as a
-// direction, "12" reads as a quantity.
+// signed keeps the plus: "+12" reads as a direction, "12" as a quantity.
 func signed(v float64) string {
 	if v > 0 {
 		return fmt.Sprintf("+%d", int(v+0.5))

@@ -29,9 +29,7 @@ func (h *Handlers) Register(mux *http.ServeMux) {
 type trainingLoadResponse struct {
 	Series   []DayLoad `json:"series"`
 	Insights []Insight `json:"insights"`
-	// Status says in plain language how the rider is doing, in the same shape
-	// as a single ride's story (#602) — the chart below it is the evidence,
-	// this is the answer.
+	// Status is the plain-language answer, shaped like a ride's story; the series is the evidence.
 	Status Story `json:"status"`
 }
 
@@ -44,8 +42,7 @@ func (h *Handlers) trainingLoad(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Fitness built on an assumed threshold says so (#1955): rides of the last
-	// six weeks, the window that still carries weight in it.
+	// Six weeks: the rides that still carry weight in fitness, so an assumed threshold among them is named.
 	status := TrainingStatus(series)
 	var assumed bool
 	if err := h.pool.QueryRow(r.Context(), `
@@ -68,10 +65,7 @@ func (h *Handlers) trainingLoad(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// progress returns the weekly history of the plain figures — distance, time,
-// climbing, speed — plus what their direction means (#618). Separate from
-// training-load because it answers a different question: that one is "how am I
-// right now", this one is "am I getting anywhere".
+// progress answers "am I getting anywhere", training-load "how am I now": hence two endpoints.
 func (h *Handlers) progress(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 
@@ -85,10 +79,7 @@ func (h *Handlers) progress(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(progress)
 }
 
-// yearReview answers "how was my year" (#638) — a plain sum of a calendar
-// year's rides plus its two standout rides, not a new metric. ?year=YYYY
-// selects the year; missing or unparsable falls back to the current one
-// rather than erroring, since a stray query param shouldn't break the page.
+// yearReview reads ?year=YYYY, else this year: a stray parameter must not break the page.
 func (h *Handlers) yearReview(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 
@@ -107,9 +98,6 @@ func (h *Handlers) yearReview(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(review)
 }
 
-// compare answers "how is everyone's training going" for opted-in riders
-// (#642) — symmetric: a rider who hasn't opted in themselves gets
-// OptedIn:false and no list, never a peek at who else takes part.
 func (h *Handlers) compare(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 
@@ -123,9 +111,7 @@ func (h *Handlers) compare(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(result)
 }
 
-// powerCurve answers "is my power at this duration going up" (#593). A
-// missing or nonsensical ?duration falls back to the default lens rather
-// than erroring — a stray query param shouldn't break the page.
+// powerCurve falls back to the default ?duration: a stray parameter must not break the page.
 func (h *Handlers) powerCurve(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserID(r.Context())
 

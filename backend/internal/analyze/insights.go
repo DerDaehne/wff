@@ -2,39 +2,21 @@ package analyze
 
 import "fmt"
 
-// Insight is one piece of advice derived from a rider's recent training load.
-// Rule-based only — no ML, no training-plan generation (see arch-wff-analyze
-// on why that's out of scope).
-//
-// Action and Reason are separate fields on purpose (#603): a tip only helps
-// someone without training knowledge if it says what to DO, and it is only
-// trustworthy if it says why. Splitting them makes both halves testable and
-// lets the frontend give the instruction its own visual weight.
-//
-// An Insight with an empty Action is not advice but an honest note that the
-// data doesn't support any yet. Severity drives icon and colour.
+// Insight is rule-based advice: Action says what to do and Reason why, so a rider can trust it.
 type Insight struct {
+	// Action is empty when the data supports no advice yet.
 	Action   string `json:"action"`
 	Reason   string `json:"reason"`
 	Severity string `json:"severity"` // "info" | "success" | "warning"
 }
 
-// minHistoryDaysForInsights is how far back the CTL-trend rules look. This
-// counts CALENDAR DAYS since the rider's first ride, not number of rides —
-// several rides uploaded on the same day (a very normal way to try the app
-// for the first time) still count as one day of history.
+// minHistoryDaysForInsights counts calendar days since the first ride: a first day of uploads is one day.
 const minHistoryDaysForInsights = 7
 
-// freshTooLongDays — being rested is an advantage before something hard and a
-// problem as a permanent state. Only worth saying once it has clearly lasted.
+// freshTooLongDays: rested helps before a hard day but harms as a state; say so once it clearly lasted.
 const freshTooLongDays = 10
 
-// Insights derives concrete, explainable advice from a TrainingLoad series.
-//
-// Deliberately silent rather than inventive: with too little history it
-// returns the reason for waiting and no instruction at all. Advice built on
-// four days of data would be confident and wrong, which is worse than none —
-// especially for this audience, who has no way to sanity-check it (#600).
+// Insights only says why to wait on short history: advice from four days would be confident and wrong.
 func Insights(series []DayLoad) []Insight {
 	if len(series) < minHistoryDaysForInsights {
 		return []Insight{{
@@ -48,10 +30,7 @@ func Insights(series []DayLoad) []Insight {
 	}
 
 	latest := series[len(series)-1]
-	// 7 days back from the latest entry, not minHistoryDaysForInsights
-	// entries back from the start of the slice — those aren't the same thing
-	// (index len-7 is 6 days before index len-1), and the text below says
-	// "in einer Woche" and quotes a percentage built on it.
+	// Seven days before the latest entry, not len-7 (six days): the text says "in einer Woche".
 	weekAgo := series[max(0, len(series)-1-7)]
 
 	var insights []Insight
@@ -129,8 +108,7 @@ func balancedLoadInsight() Insight {
 	}
 }
 
-// freshFor counts how many days in a row the rider has been clearly rested.
-// A single rest day says nothing; a fortnight of them is the actual message.
+// freshFor counts the clearly rested days up to the latest; one rest day says nothing, a fortnight does.
 func freshFor(series []DayLoad) int {
 	days := 0
 	for i := len(series) - 1; i >= 0; i-- {

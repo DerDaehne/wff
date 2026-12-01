@@ -7,14 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Gap is something the app cannot tell the rider yet, together with the ride
-// that would fix it (#612).
-//
-// The point is the instruction. "Dir fehlt ein FTP-Wert" is a dead end for
-// someone who does not know what FTP is; "ride 20 minutes as hard as you can
-// hold, then upload as usual" is something a person can act on this weekend.
-// Nothing here asks them to start a test mode or press anything during the
-// ride — the normal upload is the whole protocol.
+// Gap pairs what the app cannot tell yet with the normal ride that would fix it: no test mode, just upload.
 type Gap struct {
 	// Key lets the frontend order and style gaps without parsing German.
 	Key string `json:"key"`
@@ -32,11 +25,7 @@ const (
 	GapMaxEffort = "max_effort"
 )
 
-// DataGaps reports what is missing, cheapest to close first: entering a number
-// beats riding for it, and riding for it beats buying a sensor.
-//
-// Silent about anything already covered — a list that keeps nagging about
-// things you have done is a list people stop reading.
+// DataGaps lists only what is still missing, cheapest to close first: typing beats riding beats buying.
 func DataGaps(ctx context.Context, pool *pgxpool.Pool, userID int64, estimates Estimates) ([]Gap, error) {
 	facts, err := loadGapFacts(ctx, pool, userID)
 	if err != nil {
@@ -62,9 +51,7 @@ type gapFacts struct {
 	hasPower             bool
 	hasHR                bool
 	longestGain          *float64
-	// Outside and on a trainer in the last eight weeks (#1959): a rider
-	// who has only been on the trainer gets no climb to ride and the
-	// threshold test as a trainer session.
+	// Last eight weeks: a trainer-only rider gets no climb and the threshold test as a trainer session.
 	recentOutdoor, recentIndoor bool
 	observedMax                 *ObservedMaxHR
 }
@@ -79,10 +66,7 @@ func loadGapFacts(ctx context.Context, pool *pgxpool.Pool, userID int64) (gapFac
 		return gapFacts{}, err
 	}
 
-	// One pass over the recent rides answers all three data questions.
-	// bool_or over no rows is NULL, not false — without the coalesce a rider
-	// who has not uploaded anything yet gets an error instead of their list of
-	// gaps, which is exactly the moment the list matters most.
+	// bool_or of no rows is NULL: uncoalesced, a rider without rides would get an error, not their gaps.
 	if err := pool.QueryRow(ctx, `
 		SELECT
 			coalesce(bool_or(normalized_power_watts IS NOT NULL), false),
@@ -105,9 +89,7 @@ func loadGapFacts(ctx context.Context, pool *pgxpool.Pool, userID int64) (gapFac
 	return f, nil
 }
 
-// Cheapest first: a number typed into a form, no riding required. On a
-// trainer there is no hill to turn into watts, but the pulse's calories
-// need the weight just the same.
+// weightGap: on a trainer there is no hill to turn into watts, but pulse calories need the weight too.
 func weightGap(f gapFacts, _ Estimates) (Gap, bool) {
 	if f.weight != nil {
 		return Gap{}, false
@@ -131,8 +113,7 @@ func weightGap(f gapFacts, _ Estimates) (Gap, bool) {
 	}, true
 }
 
-// Also a form field, and only worth mentioning to someone who records a
-// pulse — without one the estimate could not be computed anyway.
+// personGap only for riders with a pulse: without one there is no calorie estimate anyway.
 func personGap(f gapFacts, _ Estimates) (Gap, bool) {
 	if !f.hasHR || (f.birthYear != nil && f.sex != nil) {
 		return Gap{}, false
@@ -147,9 +128,7 @@ func personGap(f gapFacts, _ Estimates) (Gap, bool) {
 	}, true
 }
 
-// The threshold until one is entered (#1959): an estimate from the rides
-// (or the zones' stand-in) carries the load meanwhile, so the gap says what
-// a real one would sharpen instead of disappearing.
+// thresholdGap stays while only an estimate exists, saying what an entered threshold would sharpen.
 func thresholdGap(f gapFacts, estimates Estimates) (Gap, bool) {
 	if f.ftp != nil || f.lthr != nil {
 		return Gap{}, false
@@ -174,10 +153,7 @@ func thresholdGap(f gapFacts, estimates Estimates) (Gap, bool) {
 	return Gap{Key: GapThreshold, Unlocks: unlocks, Instruction: instruction}, true
 }
 
-// Pulsbereiche ganz ohne Schwellentest (#624): der bisher härteste
-// aufgezeichnete Puls kann einspringen — aber nur, wenn er ehrlich nach
-// einer Ausbelastung aussieht. Sonst lieber sagen, warum nicht, statt aus
-// einem ruhigen Tag stille Zonen zu bauen.
+// maxEffortGap: an implausible hardest pulse cannot stand in for a threshold, so say why instead of guessing.
 func maxEffortGap(f gapFacts, estimates Estimates) (Gap, bool) {
 	if f.lthr != nil || estimates.LTHRBpm != nil || f.observedMax == nil || f.observedMax.plausible(f.birthYear) {
 		return Gap{}, false
@@ -195,9 +171,7 @@ func maxEffortGap(f gapFacts, estimates Estimates) (Gap, bool) {
 	}, true
 }
 
-// A climb worth the name is what VAM needs; the thresholds are the ones
-// bestClimb uses, so the instruction and the analysis agree. Not to a rider
-// who is on the trainer for the winter: there is no hill to send them to.
+// climbGap uses bestClimb's minimum, so instruction and analysis agree; a trainer rider has no hill to ride.
 func climbGap(f gapFacts, _ Estimates) (Gap, bool) {
 	needsClimb := !f.trainerOnly() && (f.longestGain == nil || *f.longestGain < minClimbGainMeters)
 	if !needsClimb {
@@ -212,8 +186,7 @@ func climbGap(f gapFacts, _ Estimates) (Gap, bool) {
 	}, true
 }
 
-// Last, because it is the only one that costs money — and it is phrased as
-// information, not as a purchase recommendation.
+// sensorsGap comes last, the only gap that costs money, and informs rather than recommends a purchase.
 func sensorsGap(f gapFacts, _ Estimates) (Gap, bool) {
 	if f.hasPower || f.hasHR {
 		return Gap{}, false

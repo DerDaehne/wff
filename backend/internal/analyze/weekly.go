@@ -8,73 +8,45 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Week is one calendar week of riding, aggregated. Weeks rather than
-// individual rides because a single ride says nothing about progress: one
-// tailwind evening beats a good week of training on average speed. Over a
-// week the conditions average out enough for a direction to show.
+// Week is a calendar week of riding: one tailwind ride says nothing about progress, a week's average does.
 type Week struct {
 	Start          time.Time `json:"start"`
 	Rides          int       `json:"rides"`
 	DistanceMeters float64   `json:"distance_meters"`
 	MovingSeconds  int       `json:"moving_seconds"`
-	// IndoorMovingSeconds is the part of MovingSeconds ridden on a trainer
-	// (#1956): training time, but no km and no speed.
+	// IndoorMovingSeconds is the trainer part of MovingSeconds: training time, but no km and no speed.
 	IndoorMovingSeconds int     `json:"indoor_moving_seconds"`
 	ElevationGainMeters float64 `json:"elevation_gain_meters"`
-	// TSS is the week's training load (#1958), the figure a trainer week is
-	// measured by besides its time.
+	// TSS is the week's load, what a trainer week is measured by besides its time.
 	TSS float64 `json:"tss"`
-	// AvgSpeedKmh is distance over the time ridden outside for the whole week,
-	// not the mean of the rides' averages — a 10 km spin would otherwise weigh
-	// as much as a 100 km tour. Nil for a week without a ride outside: a
-	// trainer week has no speed, and 0 would read as standing still (#1956).
+	// AvgSpeedKmh: outdoor km over outdoor time, not a ride mean; nil indoors, as 0 would read as standing.
 	AvgSpeedKmh *float64 `json:"avg_speed_kmh"`
 }
 
-// outdoorSeconds is the week's time ridden outside, the only time speed is
-// measured over.
+// outdoorSeconds is the only time speed is measured over.
 func (w Week) outdoorSeconds() int { return w.MovingSeconds - w.IndoorMovingSeconds }
 
-// Progress is the weekly history plus what it means, in the same shape the
-// rest of the app uses (#618).
 type Progress struct {
 	Weeks      []Week      `json:"weeks"`
 	Statements []Statement `json:"statements"`
-	// Endurance is the same question one level deeper: not "how much did I
-	// ride" but "does my heart do less work for it" (#619). Its own series,
-	// because it deliberately ignores most rides.
-	Endurance EnduranceTrend `json:"endurance"`
-	// Zones is how the recent weeks were spread across the effort bands
-	// (#621) — the one place where a distribution says more than any average.
-	Zones ZoneDistribution `json:"zones"`
-	// LifetimeDistanceMeters is every ride ever uploaded, not bounded by
-	// progressWeeks — the dashboard's "auf einen Blick" figure (#655).
+	// Endurance has its own series: it deliberately ignores most rides.
+	Endurance EnduranceTrend   `json:"endurance"`
+	Zones     ZoneDistribution `json:"zones"`
+	// LifetimeDistanceMeters covers every ride ever, not just progressWeeks.
 	LifetimeDistanceMeters float64 `json:"lifetime_distance_meters"`
-	// MostlyIndoor: most of the last four weeks' riding time was on a trainer
-	// (#1958). The weekly view then opens on time rather than speed.
+	// MostlyIndoor: most of the last four weeks' riding was indoors, so the view opens on time, not speed.
 	MostlyIndoor bool `json:"mostly_indoor"`
-	// CurrentStreakWeeks counts consecutive calendar weeks with at least one
-	// ride, back from the most recent week that has one. A week with no ride
-	// yet (including the current, still-open one) simply isn't in Weeks —
-	// see currentStreakWeeks for how a gap ends the streak. Capped at
-	// progressWeeks by the query window; a longer streak just reports 16.
+	// CurrentStreakWeeks counts back from the latest week with a ride, capped at progressWeeks by the query.
 	CurrentStreakWeeks int `json:"current_streak_weeks"`
 }
 
 const (
-	// progressWeeks is how much history to return. A season's worth is enough
-	// to see a direction without the chart turning into a hairline.
+	// progressWeeks: a season shows a direction before the chart turns into a hairline.
 	progressWeeks = 16
-	// trendBlockWeeks compares the last four weeks against the four before
-	// them. Fewer would be noise; more would react too slowly to matter.
+	// trendBlockWeeks: fewer would be noise, more would react too slowly to matter.
 	trendBlockWeeks = 4
 )
 
-// WeeklyProgress aggregates the rider's last weeks and derives the plain
-// statements that go with them.
-//
-// The weeks come from the database (date_trunc does the calendar work), the
-// wording from here — same split as everywhere else in this package.
 func WeeklyProgress(ctx context.Context, pool *pgxpool.Pool, userID int64) (Progress, error) {
 	weeks, err := loadProgressWeeks(ctx, pool, userID)
 	if err != nil {
@@ -157,9 +129,7 @@ func recentZonesOnEffectiveThreshold(ctx context.Context, pool *pgxpool.Pool, us
 	return RecentZones(ctx, pool, userID, effectiveLthr, assumed)
 }
 
-// mondayOfWeek is the ISO week start (Monday, 00:00 UTC) containing t —
-// matching the database's own `date_trunc('week', started_at)`, so a week
-// computed here and one computed there always agree on where a week begins.
+// mondayOfWeek is t's Monday, 00:00 UTC, the same day as date_trunc('week') in the database.
 func mondayOfWeek(t time.Time) time.Time {
 	t = t.UTC()
 	daysSinceMonday := (int(t.Weekday()) + 6) % 7 // Sunday=0 in Go, ISO wants Monday=0
@@ -167,24 +137,7 @@ func mondayOfWeek(t time.Time) time.Time {
 	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC)
 }
 
-// currentStreakWeeks counts consecutive calendar weeks with at least one
-// ride, walking backward from the most recent week present. Weeks are only
-// in the slice at all when they had a ride (the query's GROUP BY drops
-// empty ones) — so a gap shows up as a jump bigger than 7 days between
-// neighbouring entries, not as a zero-ride row to skip over.
-//
-// Deliberately "consecutive weeks", not days: a streak defined per day fits
-// someone training daily, not the 3-5 h/week hobbyist WFF is built for
-// (#600) — one ride most weeks is already the realistic, motivating pattern
-// to reward.
-//
-// now decides whether the streak found in the data is still open. Without
-// this, a rider whose last ride was 2 months ago (but still inside the
-// progressWeeks window) kept seeing their old streak forever — the data was
-// real, but "current" never got checked against the calendar. A streak
-// survives through the week it was set in and the one right after (so it
-// doesn't vanish the instant a new week starts before today's ride), and
-// ends once a full week has passed with nothing logged.
+// currentStreakWeeks counts weeks, not days, for hobby riders; it holds through the week after the last ride.
 func currentStreakWeeks(weeks []Week, now time.Time) int {
 	if len(weeks) == 0 {
 		return 0
@@ -194,6 +147,7 @@ func currentStreakWeeks(weeks []Week, now time.Time) int {
 		return 0
 	}
 	streak := 1
+	// Weeks without a ride are absent, so a gap shows as a jump of more than 7 days.
 	for i := len(weeks) - 1; i > 0; i-- {
 		if weeks[i].Start.Sub(weeks[i-1].Start) != 7*24*time.Hour {
 			break
@@ -203,10 +157,6 @@ func currentStreakWeeks(weeks []Week, now time.Time) int {
 	return streak
 }
 
-// progressStatements says which way things are going, in words.
-//
-// Split out from the query so it can be tested without a database — the
-// thresholds and the honesty rules are the part worth pinning down.
 func progressStatements(weeks []Week) []Statement {
 	if len(weeks) < trendBlockWeeks*2 {
 		return []Statement{{
@@ -245,9 +195,7 @@ func isTrainerWinter(recent []Week) bool {
 	return blockIndoorHours(recent)*2 > blockHours(recent)
 }
 
-// Weeks mostly on the trainer (#1958): the training is in the time, not
-// in km, so the time is what gets compared, and the km say nothing about
-// how much was trained.
+// trainerWinterStatement compares time, not km: on a trainer the training is in the hours.
 func trainerWinterStatement(recent, earlier []Week) (Statement, bool) {
 	recentHours, earlierHours := blockHours(recent), blockHours(earlier)
 	if !isTrainerWinter(recent) || earlierHours <= 0 {
@@ -275,8 +223,7 @@ func trainerWinterStatement(recent, earlier []Week) (Statement, bool) {
 	}, true
 }
 
-// Speed (first, outside a trainer winter): it is the number riders actually
-// feel, and the reason this view exists at all. Outside only, see blockSpeed.
+// speedTrendStatement uses outdoor speed only, see blockSpeed: it is the number riders actually feel.
 func speedTrendStatement(recent, earlier []Week) (Statement, bool) {
 	recentSpeed, earlierSpeed := blockSpeed(recent), blockSpeed(earlier)
 	if recentSpeed <= 0 || earlierSpeed <= 0 {
@@ -296,8 +243,7 @@ func speedTrendStatement(recent, earlier []Week) (Statement, bool) {
 	default:
 		text = "Dein Tempo ist über die letzten Wochen etwa gleich geblieben."
 	}
-	// The caveat is not optional politeness: without it the app would sell
-	// a run of tailwind or a flatter route as fitness.
+	// Not politeness: without it a run of tailwind or a flatter route would sell as fitness.
 	text += " Tempo hängt allerdings auch an Wind, Steigung und Strecke — über mehrere Wochen " +
 		"gemittelt ist es ein guter Hinweis, aber kein Beweis."
 	return Statement{
@@ -322,8 +268,7 @@ func distanceTrendStatement(recent, earlier []Week) (Statement, bool) {
 	case ratio >= 1.15:
 		text = "Du fährst deutlich mehr Kilometer als vor zwei Monaten — genau so wächst " +
 			"Ausdauer."
-	// Fewer km are less riding only if the time went down too: km lost to
-	// the trainer are not training lost (#1956).
+	// Fewer km count as less riding only if the time fell too: km lost to the trainer are not training lost.
 	case ratio <= 0.85 && earlierHours > 0 && recentHours/earlierHours <= 0.85:
 		text = "Du bist zuletzt weniger unterwegs gewesen als davor. Kein Drama — aber wenn du " +
 			"aufbauen willst, ist regelmäßiges Fahren der wirksamste Hebel."
@@ -341,9 +286,7 @@ func distanceTrendStatement(recent, earlier []Week) (Statement, bool) {
 	}, true
 }
 
-// blockSpeed is distance over the time ridden outside: minutes on a trainer
-// went no km, and counting them would slow every winter down (#1956). Zero
-// when the block has no ride outside.
+// blockSpeed counts outdoor time only, or every winter would slow down; zero without an outdoor ride.
 func blockSpeed(weeks []Week) float64 {
 	var meters float64
 	var seconds int
@@ -373,8 +316,7 @@ func blockIndoorHours(weeks []Week) float64 {
 	return float64(seconds) / 3600
 }
 
-// mostlyIndoor: more than half of the riding time in the last four calendar
-// weeks (this one included) was on a trainer.
+// mostlyIndoor: over half the riding time of the last four calendar weeks, this one included, was indoors.
 func mostlyIndoor(weeks []Week, now time.Time) bool {
 	from := mondayOfWeek(now).AddDate(0, 0, -7*(trendBlockWeeks-1))
 	var all, indoor int

@@ -9,39 +9,28 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// YearReview is a season's rides summed up, plus the two rides worth calling
-// out by name (#638) — a pure summary of figures already stored on
-// `activities`, nothing newly derived. "Biggest progress" from the weekly
-// endurance trend (#619) was in the original idea but is left out: that
-// would mean deriving a new figure rather than summarizing an existing one,
-// and a year-in-review is not the place to introduce one.
+// YearReview only sums stored figures: a year in review is no place to introduce a new metric.
 type YearReview struct {
 	Year                int     `json:"year"`
 	RideCount           int     `json:"ride_count"`
 	DistanceMeters      float64 `json:"distance_meters"`
 	ElevationGainMeters float64 `json:"elevation_gain_meters"`
 	MovingSeconds       int     `json:"moving_seconds"`
-	// IndoorMovingSeconds is the part of MovingSeconds on a trainer (#1956):
-	// the year's time says "davon drinnen" instead of hiding the winter.
+	// IndoorMovingSeconds is the trainer part of MovingSeconds, so the winter isn't hidden.
 	IndoorMovingSeconds int `json:"indoor_moving_seconds"`
-	// HardestRide and LongestRide are nil when no ride in the year has the
-	// underlying figure at all (e.g. TSS needs FTP/LTHR configured).
+	// Nil when no ride of the year has the figure, e.g. no TSS without FTP or LTHR.
 	HardestRide *RideHighlight `json:"hardest_ride,omitempty"`
 	LongestRide *RideHighlight `json:"longest_ride,omitempty"`
 }
 
-// RideHighlight is one ride singled out, with the number that made it stand
-// out — TSS for the hardest ride, kilometres for the longest.
+// RideHighlight.Value is the TSS for the hardest ride, the metres for the longest.
 type RideHighlight struct {
 	ActivityID int64     `json:"activity_id"`
 	StartedAt  time.Time `json:"started_at"`
 	Value      float64   `json:"value"`
 }
 
-// YearReviewFor sums up a calendar year. A year with no rides yet — a fresh
-// account, or a gap in riding — comes back with RideCount 0 and both
-// highlights nil rather than an error: the honest answer to "how was your
-// year" is sometimes "you didn't ride this year", not a 500.
+// YearReviewFor returns RideCount 0 and nil highlights for a year without rides, not an error.
 func YearReviewFor(ctx context.Context, pool *pgxpool.Pool, userID int64, year int) (YearReview, error) {
 	review := YearReview{Year: year}
 	start := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -73,9 +62,7 @@ func YearReviewFor(ctx context.Context, pool *pgxpool.Pool, userID int64, year i
 	return review, nil
 }
 
-// rideHighlight picks the ride with the highest value in one column within
-// the year. column is always a fixed internal string (training_stress_score
-// or distance_meters), never user input.
+// rideHighlight's column is a fixed internal name, never user input.
 func rideHighlight(ctx context.Context, pool *pgxpool.Pool, userID int64, start, end time.Time, column string) (*RideHighlight, error) {
 	var h RideHighlight
 	err := pool.QueryRow(ctx, `

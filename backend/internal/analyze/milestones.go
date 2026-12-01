@@ -8,20 +8,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// MilestoneFacts are this rider's best-ever figures from before the current
-// ride — never a comparison to other riders, only to their own history
-// (#636). A nil field means no earlier ride had a comparable value, which is
-// exactly the case where a new one cannot be a "record" yet.
+// MilestoneFacts are the rider's own bests before this ride; nil means no earlier value, so no record yet.
 type MilestoneFacts struct {
 	LongestPriorMeters      *float64
 	MostClimbingPriorMeters *float64
 }
 
-// PriorBests loads the rider's best-ever distance and climbing figures from
-// strictly before the given moment — an unlimited MAX() over the whole
-// history, not the last-30-rides window the pace/load comparisons use
-// (comparisonStatement in ridestory.go): a lifetime record can sit far
-// earlier than that window.
+// PriorBests spans the whole history, not the comparisons' last-30-rides window: records can be old.
 func PriorBests(ctx context.Context, pool *pgxpool.Pool, userID int64, beforeStartedAt time.Time) (MilestoneFacts, error) {
 	var f MilestoneFacts
 	err := pool.QueryRow(ctx, `
@@ -33,10 +26,7 @@ func PriorBests(ctx context.Context, pool *pgxpool.Pool, userID int64, beforeSta
 	return f, err
 }
 
-// milestoneStatements says which personal records this ride just set. Only
-// ever a subset of two so far — VAM and weekly-volume records would need to
-// re-derive figures that aren't stored columns across the whole history,
-// which is a different cost profile; left for a later pass (#636).
+// ponytail: distance and climbing records only; VAM or weekly volume would need derived history.
 func milestoneStatements(f RideFacts) []Statement {
 	var out []Statement
 	if s, ok := distanceMilestone(f); ok {
