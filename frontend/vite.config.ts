@@ -52,7 +52,7 @@ export default defineConfig({
 						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 				},
 				adapter: adapter({ fallback: 'index.html' }), // SPA fallback for client-side routing
-				serviceWorker: { register: false }, // registration handled by vite-plugin-pwa
+				serviceWorker: { register: false }, // registration handled by the PWA plugin
 				version: { name: buildInputsHash() }
 			},
 			{
