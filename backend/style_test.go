@@ -20,6 +20,9 @@ const (
 
 func TestEveryFunctionStaysWithinTheNestingAndLengthLimits(t *testing.T) {
 	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.IsDir() && path == "vendor" {
+			return filepath.SkipDir // the Nix build puts the dependencies here
+		}
 		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") {
 			return err
 		}
