@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { zoneCode, type ZoneDistribution } from '$lib/zones';
+	import { zoneCode, type ZoneDistribution } from '#lib/zones.ts';
 
 	let { distribution, label }: { distribution: ZoneDistribution; label: string } = $props();
 

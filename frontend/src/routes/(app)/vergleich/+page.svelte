@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { getCompare, type CompareResponse } from '$lib/compare';
-	import { formatDecimal } from '$lib/rides';
-	import { ApiError } from '$lib/api';
-	import EmptyState from '$lib/components/EmptyState.svelte';
+	import { getCompare, type CompareResponse } from '#lib/compare.ts';
+	import { formatDecimal } from '#lib/rides.ts';
+	import { ApiError } from '#lib/api.ts';
+	import EmptyState from '#lib/components/EmptyState.svelte';
 
 	let viewState: 'loading' | 'error' | 'ready' = $state('loading');
 	let errorMessage = $state('');
@@ -50,9 +50,9 @@
 		{#each result.entries as entry (entry.display_name)}
 			<li class:you={entry.is_you}>
 				<span>{entry.display_name}{entry.is_you ? ' (du)' : ''}</span>
-				<span class="delta" class:none={entry.delta_ctl === null}
-					>{formatDelta(entry.delta_ctl)}</span
-				>
+				<span class="delta" class:none={entry.delta_ctl === null}>
+					{formatDelta(entry.delta_ctl)}
+				</span>
 			</li>
 		{/each}
 	</ul>

@@ -2,12 +2,12 @@
 	import { pwaInfo } from 'virtual:pwa-info';
 	import { onMount } from 'svelte';
 	// Rekta first, WFF's additions after.
-	import '$lib/rekta/rekta.tokens.css';
-	import '$lib/rekta/rekta.fonts.css';
-	import '$lib/rekta/rekta.css';
+	import '#lib/rekta/rekta.tokens.css';
+	import '#lib/rekta/rekta.fonts.css';
+	import '#lib/rekta/rekta.css';
 	import '../app.css';
-	import { start } from '$lib/rekta/rekta.js';
-	import { de } from '$lib/rekta/rekta.strings.de.js';
+	import { start } from '#lib/rekta/rekta.js';
+	import { de } from '#lib/rekta/rekta.strings.de.js';
 
 	let { children } = $props();
 

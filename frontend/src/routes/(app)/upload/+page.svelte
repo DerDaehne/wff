@@ -1,16 +1,16 @@
 <script lang="ts">
-	import { confirm, drop } from '$lib/rekta/rekta.js';
-	import { toast } from '$lib/toast';
-	import { keepFocus } from '$lib/focus';
+	import { confirm, drop } from '#lib/rekta/rekta.js';
+	import { toast } from '#lib/toast.ts';
+	import { keepFocus } from '#lib/focus.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { uploadActivity, friendlyUploadError } from '$lib/activities';
+	import { uploadActivity, friendlyUploadError } from '#lib/activities.ts';
 	import {
 		listDeviceTokens,
 		createDeviceToken,
 		revokeDeviceToken,
 		type DeviceToken
-	} from '$lib/devicetokens';
+	} from '#lib/devicetokens.ts';
 
 	// A refused Android share lands here with a key, not a sentence, so the wording lives with the interface.
 	const shareProblems: Record<string, string> = {
@@ -234,8 +234,10 @@
 						class="rk-btn"
 						data-status="error"
 						type="button"
-						onclick={(e) => revoke(token, e.currentTarget)}>Löschen</button
+						onclick={(e) => revoke(token, e.currentTarget)}
 					>
+						Löschen
+					</button>
 				</li>
 			{/each}
 		</ul>

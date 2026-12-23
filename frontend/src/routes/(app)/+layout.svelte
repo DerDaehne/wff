@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { afterNavigate, goto, onNavigate } from '$app/navigation';
+	import { afterNavigate, goto, onNavigate, snapshot } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { whoAmI, logout } from '$lib/webauthn';
-	import Palette, { type PaletteEntry } from '$lib/components/Palette.svelte';
-	import type { Snapshot } from '@sveltejs/kit';
+	import { whoAmI, logout } from '#lib/webauthn.ts';
+	import Palette, { type PaletteEntry } from '#lib/components/Palette.svelte';
 	import {
 		appbar,
 		keys,
@@ -16,8 +15,8 @@
 		turn,
 		type ScrollRestore,
 		type ScrollState
-	} from '$lib/rekta/rekta.js';
-	import { setToaster } from '$lib/toast';
+	} from '#lib/rekta/rekta.js';
+	import { setToaster } from '#lib/toast.ts';
 
 	let { children } = $props();
 
@@ -68,10 +67,10 @@
 
 	// "Back stays in the app": after a cold entry on a deep link, back goes to the parent instead of leaving.
 	let depth = 0;
-	afterNavigate(({ from, type, delta }) => {
-		if (type === 'popstate') depth += delta ?? 0;
-		// The first load is an arrival, not a step (SvelteKit reports 'enter', with a 'from' when there is no SSR).
-		else if (from && type !== 'enter') depth++;
+	afterNavigate((nav) => {
+		if (nav.type === 'popstate') depth += nav.delta;
+		// The first load ('enter') is an arrival, not a step.
+		else if (nav.type !== 'enter') depth++;
 	});
 	function back() {
 		if (depth > 0) history.back();
@@ -104,13 +103,13 @@
 
 	// Back restores the panorama sections' scroll too (unknown to SvelteKit), once their data has loaded.
 	let restoring: ScrollRestore | undefined;
-	export const snapshot: Snapshot<ScrollState | undefined> = {
+	snapshot<ScrollState | undefined>({
 		capture: () => (placeEl ? scrollState(placeEl).capture() : undefined),
 		restore: (s) =>
 			requestAnimationFrame(() => {
 				if (placeEl) restoring = scrollState(placeEl).restore(s);
 			})
-	};
+	});
 
 	// Escape goes back a place once nothing inner (a sheet, the palette, a text field) wants it.
 	onMount(() =>
@@ -240,9 +239,9 @@
 			aria-label="gehe zu"
 			aria-keyshortcuts="Control+K Meta+K"
 		>
-			<svg viewBox="0 0 20 20" aria-hidden="true"
-				><circle cx="9" cy="9" r="5.5" /><path d="m13 13 4 4" /></svg
-			>
+			<svg viewBox="0 0 20 20" aria-hidden="true">
+				<circle cx="9" cy="9" r="5.5" /><path d="m13 13 4 4" />
+			</svg>
 			<span>gehe zu</span>
 			<span class="rk-key rk-ab-k" aria-hidden="true">Strg+K</span>
 		</button>
@@ -251,9 +250,9 @@
 			<span>hochladen</span>
 		</a>
 		<button class="rk-ab rk-ab-more" type="button" hidden>
-			<svg viewBox="0 0 20 20" aria-hidden="true"
-				><path d="M3 9h2v2H3zM9 9h2v2H9zM15 9h2v2h-2z" fill="currentColor" stroke="none" /></svg
-			>
+			<svg viewBox="0 0 20 20" aria-hidden="true">
+				<path d="M3 9h2v2H3zM9 9h2v2H9zM15 9h2v2h-2z" fill="currentColor" stroke="none" />
+			</svg>
 			<span>mehr</span>
 		</button>
 	</div>

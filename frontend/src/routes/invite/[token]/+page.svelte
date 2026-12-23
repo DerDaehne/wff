@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { registerPasskey, friendlyAuthError } from '$lib/webauthn';
+	import { registerPasskey, friendlyAuthError } from '#lib/webauthn.ts';
 
 	let status: 'idle' | 'working' | 'error' = $state('idle');
 	let errorMessage = $state('');

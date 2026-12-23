@@ -7,11 +7,11 @@
 		formatDuration,
 		formatDecimal,
 		type ActivitySummary
-	} from '$lib/rides';
-	import { ApiError } from '$lib/api';
-	import { getSettings } from '$lib/profile';
-	import { zoneCharacter, zoneCode } from '$lib/zones';
-	import EmptyState from '$lib/components/EmptyState.svelte';
+	} from '#lib/rides.ts';
+	import { ApiError } from '#lib/api.ts';
+	import { getSettings } from '#lib/profile.ts';
+	import { zoneCharacter, zoneCode } from '#lib/zones.ts';
+	import EmptyState from '#lib/components/EmptyState.svelte';
 
 	let viewState: 'loading' | 'empty' | 'error' | 'ready' = $state('loading');
 	let rides: ActivitySummary[] = $state([]);
@@ -185,9 +185,9 @@
 							</span>
 							<!-- The character in words; the zone strip only shows it, so screen readers skip it. -->
 							{#if ride.zones && ride.zones.zones.some((z) => z.share > 0)}
-								<span class="rk-meta"
-									>{zoneCharacter(ride.zones)}{ride.zones.assumed ? ' (geschätzt)' : ''}</span
-								>
+								<span class="rk-meta">
+									{zoneCharacter(ride.zones)}{ride.zones.assumed ? ' (geschätzt)' : ''}
+								</span>
 								<span class="rk-shares zones" aria-hidden="true">
 									{#each ride.zones.zones.filter((z) => z.share > 0) as z (z.key)}
 										<span data-rk-code={zoneCode[z.key]} style="--rk-v: {z.share}"></span>

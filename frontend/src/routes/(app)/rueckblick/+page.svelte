@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { getYearReview, type YearReview } from '$lib/yearreview';
-	import { formatDistance, formatDuration } from '$lib/rides';
-	import { ApiError } from '$lib/api';
-	import EmptyState from '$lib/components/EmptyState.svelte';
-	import { grid } from '$lib/rekta/rekta.js';
+	import { getYearReview, type YearReview } from '#lib/yearreview.ts';
+	import { formatDistance, formatDuration } from '#lib/rides.ts';
+	import { ApiError } from '#lib/api.ts';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import { grid } from '#lib/rekta/rekta.js';
 
 	let viewState: 'loading' | 'error' | 'ready' = $state('loading');
 	let errorMessage = $state('');
@@ -40,9 +40,9 @@
 
 {#snippet figure(value: string)}
 	{@const [number, unit] = value.split(' ')}
-	<b
-		>{number}{#if unit}<small>{unit}</small>{/if}</b
-	>
+	<b>
+		{number}{#if unit}<small>{unit}</small>{/if}
+	</b>
 {/snippet}
 
 <header class="head">
@@ -63,35 +63,33 @@
 	<!-- The records open their ride and wear Rekta's success fill with the word, as a record on a ride does. -->
 	<section class="rk-tiles" aria-label="Dein Jahr in Zahlen" use:grid>
 		<div class="rk-tile" style="--rk-i: 0">
-			<span class="rk-stat"
-				><b>{review.ride_count}</b><span>{review.ride_count === 1 ? 'Fahrt' : 'Fahrten'}</span
-				></span
-			>
+			<span class="rk-stat">
+				<b>{review.ride_count}</b><span>{review.ride_count === 1 ? 'Fahrt' : 'Fahrten'}</span>
+			</span>
 		</div>
 		<!-- A year on the trainer went no km and no metre up: no tiles of 0. -->
 		{#if review.distance_meters > 0}
 			<div class="rk-tile rk-w2" style="--rk-i: 1">
-				<span class="rk-stat"
-					>{@render figure(formatDistance(review.distance_meters))}<span>Distanz</span></span
-				>
+				<span class="rk-stat">
+					{@render figure(formatDistance(review.distance_meters))}<span>Distanz</span>
+				</span>
 			</div>
 		{/if}
 		{#if review.elevation_gain_meters > 0}
 			<div class="rk-tile rk-w2" style="--rk-i: 2">
-				<span class="rk-stat"
-					><b>{Math.round(review.elevation_gain_meters)}<small>hm</small></b><span>Höhenmeter</span
-					></span
-				>
+				<span class="rk-stat">
+					<b>{Math.round(review.elevation_gain_meters)}<small>hm</small></b><span>Höhenmeter</span>
+				</span>
 			</div>
 		{/if}
 		<div class="rk-tile rk-w2" style="--rk-i: 3">
-			<span class="rk-stat"
-				>{@render figure(formatDuration(review.moving_seconds))}<span
-					>auf dem Rad{#if review.indoor_moving_seconds > 0}, davon {formatDuration(
+			<span class="rk-stat">
+				{@render figure(formatDuration(review.moving_seconds))}<span>
+					auf dem Rad{#if review.indoor_moving_seconds > 0}, davon {formatDuration(
 							review.indoor_moving_seconds
-						)} drinnen{/if}</span
-				></span
-			>
+						)} drinnen{/if}
+				</span>
+			</span>
 		</div>
 		{#if review.longest_ride}
 			<a
@@ -102,11 +100,11 @@
 			>
 				<span class="rk-tile-word">Rekord</span>
 				<span class="rk-kicker">deine weiteste Fahrt</span>
-				<span class="rk-stat"
-					>{@render figure(formatDistance(review.longest_ride.value))}<span
-						>am {rideDate(review.longest_ride.started_at)}</span
-					></span
-				>
+				<span class="rk-stat">
+					{@render figure(formatDistance(review.longest_ride.value))}<span>
+						am {rideDate(review.longest_ride.started_at)}
+					</span>
+				</span>
 			</a>
 		{/if}
 		{#if review.hardest_ride}
@@ -118,11 +116,11 @@
 			>
 				<span class="rk-tile-word">Rekord</span>
 				<span class="rk-kicker">deine härteste Fahrt</span>
-				<span class="rk-stat"
-					><b>{Math.round(review.hardest_ride.value)}</b><span
-						>Belastung, am {rideDate(review.hardest_ride.started_at)}</span
-					></span
-				>
+				<span class="rk-stat">
+					<b>{Math.round(review.hardest_ride.value)}</b><span>
+						Belastung, am {rideDate(review.hardest_ride.started_at)}
+					</span>
+				</span>
 			</a>
 		{/if}
 	</section>

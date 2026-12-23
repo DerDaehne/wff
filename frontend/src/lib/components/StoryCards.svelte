@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { RideStatement } from '$lib/rides';
+	import type { RideStatement } from '#lib/rides.ts';
 
 	// The kicker says which question a statement answers, so nobody has to infer it from the sentence.
 	export const statementLabel: Record<RideStatement['kind'], string> = {
@@ -27,8 +27,8 @@
 	import type { Snippet } from 'svelte';
 	import Sheet from './Sheet.svelte';
 	import LineChart from './LineChart.svelte';
-	import { grid } from '$lib/rekta/rekta.js';
-	import { tileSpan } from '$lib/tilefit';
+	import { grid } from '#lib/rekta/rekta.js';
+	import { tileSpan } from '#lib/tilefit.ts';
 
 	// A kind's sheet chart from history already on the page; keyed by kind, since a sheet shows one kind's items.
 	interface SparkContext {
@@ -132,9 +132,9 @@
 					<span class="figures">
 						{#each metrics as m, j (j)}
 							<span class="rk-stat">
-								<b
-									>{m.value}{#if m.unit}<small>{m.unit}</small>{/if}</b
-								>
+								<b>
+									{m.value}{#if m.unit}<small>{m.unit}</small>{/if}
+								</b>
 								{#if m.label}<span>{m.label}</span>{/if}
 							</span>
 						{/each}
@@ -157,9 +157,9 @@
 				{#each metrics as m, i (i)}
 					<div class="rk-tile" class:rk-w2={tileSpan([m]) !== 'one'} style="--rk-i: {i}">
 						<span class="rk-stat">
-							<b
-								>{m.value}{#if m.unit}<small>{m.unit}</small>{/if}</b
-							>
+							<b>
+								{m.value}{#if m.unit}<small>{m.unit}</small>{/if}
+							</b>
 							<span>{m.label}</span>
 						</span>
 					</div>

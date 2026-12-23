@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tileSpan } from '$lib/tilefit';
+	import { tileSpan } from '#lib/tilefit.ts';
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -23,15 +23,15 @@
 		type RideStory,
 		type RideStat,
 		type Lap
-	} from '$lib/rides';
-	import { getShareStatus, createShare, revokeShare, type ShareStatus } from '$lib/share';
-	import { listBikes, type Bike } from '$lib/bikes';
-	import { ApiError } from '$lib/api';
-	import LineChart from '$lib/components/LineChart.svelte';
-	import StoryCards from '$lib/components/StoryCards.svelte';
-	import ZoneBars from '$lib/components/ZoneBars.svelte';
-	import { confirm, pivot } from '$lib/rekta/rekta.js';
-	import { toast } from '$lib/toast';
+	} from '#lib/rides.ts';
+	import { getShareStatus, createShare, revokeShare, type ShareStatus } from '#lib/share.ts';
+	import { listBikes, type Bike } from '#lib/bikes.ts';
+	import { ApiError } from '#lib/api.ts';
+	import LineChart from '#lib/components/LineChart.svelte';
+	import StoryCards from '#lib/components/StoryCards.svelte';
+	import ZoneBars from '#lib/components/ZoneBars.svelte';
+	import { confirm, pivot } from '#lib/rekta/rekta.js';
+	import { toast } from '#lib/toast.ts';
 
 	// Vite can't follow MapLibre's runtime worker URL; ?worker (not just ?url) also bundles the worker's imports.
 	setWorkerUrl(maplibreWorkerUrl);
@@ -509,9 +509,9 @@
 			{#if tssStat}
 				<div class="rk-tile rk-w2" style="--rk-i: 0">
 					<span class="rk-stat">
-						<b
-							>{tssStat.value}{#if tssStat.unit}<small>{tssStat.unit}</small>{/if}</b
-						>
+						<b>
+							{tssStat.value}{#if tssStat.unit}<small>{tssStat.unit}</small>{/if}
+						</b>
 						<span>{tssStat.label}</span>
 					</span>
 				</div>
@@ -529,9 +529,9 @@
 			{#each gridStats as stat, i (stat.label)}
 				<div class="rk-tile" class:rk-w2={tileSpan([stat]) !== 'one'} style="--rk-i: {i + 2}">
 					<span class="rk-stat">
-						<b
-							>{stat.value}{#if stat.unit}<small>{stat.unit}</small>{/if}</b
-						>
+						<b>
+							{stat.value}{#if stat.unit}<small>{stat.unit}</small>{/if}
+						</b>
 						<span>{stat.label}</span>
 					</span>
 				</div>
@@ -575,9 +575,9 @@
 			<h2 class="rk-group">Teilen und verwalten</h2>
 			{#if shareStatus?.active}
 				<div class="rk-field">
-					<label class="rk-label" for="share-url"
-						>Geteilt per Link — Kennzahlen ohne Login sichtbar</label
-					>
+					<label class="rk-label" for="share-url">
+						Geteilt per Link — Kennzahlen ohne Login sichtbar
+					</label>
 					<input
 						id="share-url"
 						class="rk-input"
@@ -763,16 +763,12 @@
 									<th scope="row">Runde {lap.lap_index + 1}</th>
 									<td data-label="Zeit">{formatLapTime(lap.elapsed_seconds)}</td>
 									<td data-label="Distanz">{formatDistance(lap.distance_meters)}</td>
-									<td data-label="⌀ Leistung"
-										>{lap.avg_power_watts !== null
-											? `${Math.round(lap.avg_power_watts)} W`
-											: '–'}</td
-									>
-									<td data-label="⌀ Puls"
-										>{lap.avg_heart_rate !== null
-											? `${Math.round(lap.avg_heart_rate)} bpm`
-											: '–'}</td
-									>
+									<td data-label="⌀ Leistung">
+										{lap.avg_power_watts !== null ? `${Math.round(lap.avg_power_watts)} W` : '–'}
+									</td>
+									<td data-label="⌀ Puls">
+										{lap.avg_heart_rate !== null ? `${Math.round(lap.avg_heart_rate)} bpm` : '–'}
+									</td>
 									<td data-label="⌀ Tempo">{formatSpeed(lap.avg_speed_mps)}</td>
 								</tr>
 							{/each}

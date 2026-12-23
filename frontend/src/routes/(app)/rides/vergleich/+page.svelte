@@ -10,8 +10,8 @@
 		formatDecimal,
 		type ActivitySummary,
 		type WeatherSummary
-	} from '$lib/rides';
-	import { ApiError } from '$lib/api';
+	} from '#lib/rides.ts';
+	import { ApiError } from '#lib/api.ts';
 
 	// Each ride's wind beside it, so a headwind isn't taken for lost fitness; whole rides only (laps lack geo).
 	let viewState: 'loading' | 'error' | 'ready' = $state('loading');
@@ -96,12 +96,12 @@
 	<ul class="rk-rows compare">
 		<li class="head">
 			<span></span>
-			<a class="rk-kicker" href={resolve('/(app)/rides/[id]', { id: String(rideA.id) })}
-				>{rideDate(rideA.started_at)}</a
-			>
-			<a class="rk-kicker" href={resolve('/(app)/rides/[id]', { id: String(rideB.id) })}
-				>{rideDate(rideB.started_at)}</a
-			>
+			<a class="rk-kicker" href={resolve('/(app)/rides/[id]', { id: String(rideA.id) })}>
+				{rideDate(rideA.started_at)}
+			</a>
+			<a class="rk-kicker" href={resolve('/(app)/rides/[id]', { id: String(rideB.id) })}>
+				{rideDate(rideB.started_at)}
+			</a>
 		</li>
 		{#each rows as [label, a, b] (label)}
 			<li>

@@ -219,9 +219,9 @@
 					<g class="rk-chart-grid">
 						{#each yTicks as tick (tick)}
 							<line x1={padLeft} x2={width - padRight} y1={scaleY(tick)} y2={scaleY(tick)} />
-							<text x={padLeft - 8} y={scaleY(tick)} text-anchor="end" dominant-baseline="middle"
-								>{yFormat(tick)}</text
-							>
+							<text x={padLeft - 8} y={scaleY(tick)} text-anchor="end" dominant-baseline="middle">
+								{yFormat(tick)}
+							</text>
 						{/each}
 						{#each xTicks as tick, i (tick)}
 							<!-- The outer labels sit on the plot edges, anchored inwards so they are not clipped mid-word. -->
@@ -229,8 +229,9 @@
 								x={scaleX(tick)}
 								y={height - 8}
 								text-anchor={i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'}
-								>{xFormat(tick)}</text
 							>
+								{xFormat(tick)}
+							</text>
 						{/each}
 					</g>
 				{/if}

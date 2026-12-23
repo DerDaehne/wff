@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { confirm, grid, panorama } from '$lib/rekta/rekta.js';
-	import { toast } from '$lib/toast';
-	import { keepFocus } from '$lib/focus';
+	import { confirm, grid, panorama } from '#lib/rekta/rekta.js';
+	import { toast } from '#lib/toast.ts';
+	import { keepFocus } from '#lib/focus.ts';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import {
@@ -11,12 +11,12 @@
 		type Estimates,
 		type Gap,
 		type ObservedMaxHR
-	} from '$lib/profile';
-	import { ApiError } from '$lib/api';
-	import { progressMetrics } from '$lib/progress';
-	import { createInvite } from '$lib/invites';
-	import { listPasskeys, addPasskey, deletePasskey, type Passkey } from '$lib/passkeys';
-	import { friendlyAuthError } from '$lib/webauthn';
+	} from '#lib/profile.ts';
+	import { ApiError } from '#lib/api.ts';
+	import { progressMetrics } from '#lib/progress.ts';
+	import { createInvite } from '#lib/invites.ts';
+	import { listPasskeys, addPasskey, deletePasskey, type Passkey } from '#lib/passkeys.ts';
+	import { friendlyAuthError } from '#lib/webauthn.ts';
 
 	let viewState: 'loading' | 'ready' | 'error' = $state('loading');
 	let errorMessage = $state('');
@@ -250,16 +250,16 @@
 			<div class="rk-tiles" use:grid>
 				<a class="rk-tile rk-w2" href={resolve('/(app)/raeder')} style="--rk-i: 0">
 					<span class="rk-kicker">deine Räder</span>
-					<span class="rk-tile-msg"
-						>Kilometerstand pro Rad und Erinnerung an den Kettenwechsel.</span
-					>
+					<span class="rk-tile-msg">
+						Kilometerstand pro Rad und Erinnerung an den Kettenwechsel.
+					</span>
 				</a>
 				{#if compareOptIn}
 					<a class="rk-tile rk-w2" href={resolve('/(app)/vergleich')} style="--rk-i: 1">
 						<span class="rk-kicker">Trainingserfolg-Vergleich</span>
-						<span class="rk-tile-msg"
-							>Wie sich dein Trainingszustand im Vergleich entwickelt hat.</span
-						>
+						<span class="rk-tile-msg">
+							Wie sich dein Trainingszustand im Vergleich entwickelt hat.
+						</span>
 					</a>
 				{/if}
 			</div>
@@ -347,9 +347,9 @@
 				</div>
 
 				<div class="rk-field">
-					<label class="rk-label" for="weight"
-						>Körpergewicht in Kilogramm <span class="rk-optional">optional</span></label
-					>
+					<label class="rk-label" for="weight">
+						Körpergewicht in Kilogramm <span class="rk-optional">optional</span>
+					</label>
 					<input
 						id="weight"
 						class="rk-input"
@@ -366,9 +366,9 @@
 				</div>
 
 				<div class="rk-field">
-					<label class="rk-label" for="birth-year"
-						>Geburtsjahr <span class="rk-optional">optional</span></label
-					>
+					<label class="rk-label" for="birth-year">
+						Geburtsjahr <span class="rk-optional">optional</span>
+					</label>
 					<input
 						id="birth-year"
 						class="rk-input"
@@ -385,9 +385,9 @@
 				</div>
 
 				<div class="rk-field">
-					<label class="rk-label" for="sex"
-						>Variante der Kalorienformel <span class="rk-optional">optional</span></label
-					>
+					<label class="rk-label" for="sex">
+						Variante der Kalorienformel <span class="rk-optional">optional</span>
+					</label>
 					<select id="sex" class="rk-input" bind:value={sex}>
 						<option value="">Keine Angabe</option>
 						<option value="male">Männlich</option>

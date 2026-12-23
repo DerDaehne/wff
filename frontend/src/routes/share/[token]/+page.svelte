@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { getPublicShare, type PublicRideSummary } from '$lib/share';
-	import { formatDistance, formatDuration } from '$lib/rides';
-	import { ApiError } from '$lib/api';
+	import { getPublicShare, type PublicRideSummary } from '#lib/share.ts';
+	import { formatDistance, formatDuration } from '#lib/rides.ts';
+	import { ApiError } from '#lib/api.ts';
 
 	let viewState: 'loading' | 'error' | 'ready' = $state('loading');
 	let errorMessage = $state('');
@@ -34,9 +34,9 @@
 
 {#snippet figure(value: string)}
 	{@const [number, unit] = value.split(' ')}
-	<b
-		>{number}{#if unit}<small>{unit}</small>{/if}</b
-	>
+	<b>
+		{number}{#if unit}<small>{unit}</small>{/if}
+	</b>
 {/snippet}
 
 <!-- For someone without an account: the day as title, its figures as Rekta tiles, no card. -->
@@ -51,29 +51,29 @@
 		<h1 class="rk-title">{formatDate(summary.started_at)}</h1>
 		<div class="rk-tiles">
 			<div class="rk-tile" style="--rk-i: 0">
-				<span class="rk-stat"
-					>{@render figure(formatDistance(summary.distance_meters))}<span>Distanz</span></span
-				>
+				<span class="rk-stat">
+					{@render figure(formatDistance(summary.distance_meters))}<span>Distanz</span>
+				</span>
 			</div>
 			<div class="rk-tile" style="--rk-i: 1">
-				<span class="rk-stat"
-					>{@render figure(formatDuration(summary.moving_seconds))}<span>Dauer</span></span
-				>
+				<span class="rk-stat">
+					{@render figure(formatDuration(summary.moving_seconds))}<span>Dauer</span>
+				</span>
 			</div>
 			{#if summary.elevation_gain_meters}
 				<div class="rk-tile" style="--rk-i: 2">
-					<span class="rk-stat"
-						><b>{Math.round(summary.elevation_gain_meters)}<small>hm</small></b><span
-							>Höhenmeter</span
-						></span
-					>
+					<span class="rk-stat">
+						<b>{Math.round(summary.elevation_gain_meters)}<small>hm</small></b><span>
+							Höhenmeter
+						</span>
+					</span>
 				</div>
 			{/if}
 			{#if summary.training_stress_score !== null}
 				<div class="rk-tile" style="--rk-i: 3">
-					<span class="rk-stat"
-						><b>{Math.round(summary.training_stress_score)}</b><span>Belastung</span></span
-					>
+					<span class="rk-stat">
+						<b>{Math.round(summary.training_stress_score)}</b><span>Belastung</span>
+					</span>
 				</div>
 			{/if}
 		</div>

@@ -7,7 +7,7 @@
 		activateBike,
 		markChainReplaced,
 		type Bike
-	} from '$lib/bikes';
+	} from '#lib/bikes.ts';
 	import {
 		listActivities,
 		bulkAssignBike,
@@ -15,8 +15,8 @@
 		formatDuration,
 		formatDecimal,
 		type ActivitySummary
-	} from '$lib/rides';
-	import { ApiError } from '$lib/api';
+	} from '#lib/rides.ts';
+	import { ApiError } from '#lib/api.ts';
 
 	let viewState: 'loading' | 'error' | 'ready' = $state('loading');
 	let errorMessage = $state('');
@@ -214,19 +214,18 @@
 						<tbody>
 							{#each bikeList as bike (bike.id)}
 								<tr>
-									<th scope="row"
-										>{bike.name}{#if bike.retired_at}&nbsp;<span class="rk-meta">(stillgelegt)</span
-											>{/if}</th
-									>
+									<th scope="row">
+										{bike.name}{#if bike.retired_at}&nbsp;<span class="rk-meta">
+												(stillgelegt)
+											</span>{/if}
+									</th>
 									<td data-label="Fahrten">{bike.ride_count}</td>
 									<td data-label="Distanz">{bike.distance_km.toFixed(0)} km</td>
 									<td data-label="Zeit">{formatDuration(bike.moving_seconds)}</td>
 									<td data-label="Höhenmeter">{Math.round(bike.elevation_gain_meters)} m</td>
-									<td data-label="⌀ Tempo"
-										>{bike.avg_speed_kmh > 0
-											? `${formatDecimal(bike.avg_speed_kmh, 1)} km/h`
-											: '–'}</td
-									>
+									<td data-label="⌀ Tempo">
+										{bike.avg_speed_kmh > 0 ? `${formatDecimal(bike.avg_speed_kmh, 1)} km/h` : '–'}
+									</td>
 								</tr>
 							{/each}
 						</tbody>

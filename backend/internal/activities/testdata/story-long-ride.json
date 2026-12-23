@@ -138,8 +138,8 @@
         },
         {
           "value": "126",
-          "unit": "Höhenmeter",
-          "label": ""
+          "unit":"hm",
+          "label": "Höhenmeter"
         }
       ],
       "kind": "climb"
@@ -173,13 +173,13 @@
       "metric": "58 min davon · 58 min Puls aufgezeichnet",
       "metrics": [
         {
-          "value": "58 min",
-          "unit": "",
+          "value": "58",
+          "unit": "min",
           "label": "Grundlage"
         },
         {
-          "value": "58 min",
-          "unit": "",
+          "value": "58",
+          "unit": "min",
           "label": "Insgesamt aufgezeichnet"
         }
       ],
@@ -294,13 +294,13 @@
         "metric": "58 min davon · 58 min Puls aufgezeichnet",
         "metrics": [
           {
-            "value": "58 min",
-            "unit": "",
+            "value": "58",
+            "unit": "min",
             "label": "Grundlage"
           },
           {
-            "value": "58 min",
-            "unit": "",
+            "value": "58",
+            "unit": "min",
             "label": "Insgesamt aufgezeichnet"
           }
         ],

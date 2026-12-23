@@ -19,11 +19,11 @@
       # nix build .#backend (PWA embedded), .#frontend (static PWA alone), .#docker (Linux only)
       packages = forAllSystems (pkgs:
         let
-          backend = pkgs.buildGoModule {
+          backend = pkgs.buildGo126Module { # as in Dockerfile and CI
             pname = "wff-backend";
             version = "0.1.0";
             src = ./backend;
-            vendorHash = "sha256-1SRYl/NUz3gPFAuQHvuo4HTXn29ejdSZPM24b+XD2rg=";
+            vendorHash = "sha256-LDoS2NjPlEFeaA87sn/0ens4uzPknI+uYWQHqtmZETg=";
 
             # internal/webui/dist is a placeholder so the module compiles alone; the real build replaces it.
             preBuild = ''
@@ -38,12 +38,13 @@
             src = ./frontend;
 
             pnpmDeps = pkgs.fetchPnpmDeps {
+              pnpm = pkgs.pnpm_11;
               inherit (finalAttrs) pname version src;
               fetcherVersion = 4;
-              hash = "sha256-6UwjDZNMqUKC2uceVMAT4uKX7w4LviGLgNJ32Xrbepk=";
+              hash = "sha256-JghUFE7luAoBppFwWNn8yNxFfjOtY9YEG6eeb3Zo6KM=";
             };
 
-            nativeBuildInputs = [ pkgs.nodejs_22 pkgs.pnpm pkgs.pnpmConfigHook ];
+            nativeBuildInputs = [ pkgs.nodejs_22 pkgs.pnpm_11 pkgs.pnpmConfigHook ];
 
             buildPhase = ''
               runHook preBuild
@@ -85,14 +86,14 @@
 
             packages = with pkgs; [
               # Backend (Go)
-              go
+              go_1_26
               gopls
               gotools # goimports and more
               go-tools # staticcheck
 
               # Frontend (SvelteKit / PWA)
               nodejs_22
-              pnpm
+              pnpm_11
 
               # Database (local, with the TimescaleDB extension)
               postgresqlWithTimescale

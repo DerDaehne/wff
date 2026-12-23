@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { loginWithPasskey, friendlyAuthError } from '$lib/webauthn';
+	import { loginWithPasskey, friendlyAuthError } from '#lib/webauthn.ts';
 
 	let username = $state('');
 	let status: 'idle' | 'working' | 'error' = $state('idle');

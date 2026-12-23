@@ -5,7 +5,14 @@ allowBuilds:
 overrides:
   # Below 1.0.0: @sveltejs/kit imports cookie 0.x's parse/serialize, which 1.x dropped.
   cookie@<0.7.0: '>=0.7.0 <1.0.0'
-  # Per major: brace-expansion is in the tree at two majors, and one override would force a major bump.
-  brace-expansion@>=2.0.0 <3.0.0: '>=2.1.4'
-  brace-expansion@>=4.0.0 <5.0.0: '>=5.0.9'
-  fast-uri@<3.1.6: '>=3.1.6'
+  # Per major: one override across majors would force a major bump on the other consumers.
+  brace-expansion@>=2.0.0 <3.0.0: '>=2.1.4 <3.0.0'
+  brace-expansion@>=4.0.0 <5.0.12: '>=5.0.12 <6.0.0'
+  cross-spawn@<7.1.1: '>=7.1.1 <8.0.0'
+  fast-uri@<4.2.3: '>=4.2.3 <5.0.0'
+  semver@>=6.0.0 <6.3.2: '>=6.3.2 <7.0.0'
+  serialize-javascript@<7.1.3: '>=7.1.3 <8.0.0'
+  terser@<5.51.3: '>=5.51.3 <6.0.0'
+  # Majors ahead of what their consumers ask for: no fix exists in the older line.
+  minimatch@<11.0.8: '>=11.0.8 <12.0.0'
+  glob@<14.0.0: '>=14.0.0 <15.0.0'

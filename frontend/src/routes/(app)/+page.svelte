@@ -1,29 +1,29 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { getTrainingLoad, type DayLoad, type Insight } from '$lib/trainingload';
+	import { getTrainingLoad, type DayLoad, type Insight } from '#lib/trainingload.ts';
 	import {
 		listActivities,
 		formatDecimal,
 		formatDuration,
 		type ActivitySummary,
 		type RideStory
-	} from '$lib/rides';
-	import { ApiError } from '$lib/api';
+	} from '#lib/rides.ts';
+	import { ApiError } from '#lib/api.ts';
 	import {
 		getProgress,
 		metricKeyFor,
 		progressMetrics,
 		type Progress,
 		type ProgressMetricKey
-	} from '$lib/progress';
-	import { getSettings } from '$lib/profile';
-	import { getPowerCurve, type PowerCurveHistoryPoint } from '$lib/powercurve';
-	import LineChart from '$lib/components/LineChart.svelte';
-	import StoryCards, { statementLabel } from '$lib/components/StoryCards.svelte';
-	import ZoneBars from '$lib/components/ZoneBars.svelte';
-	import EmptyState from '$lib/components/EmptyState.svelte';
-	import { panorama, pivot } from '$lib/rekta/rekta.js';
+	} from '#lib/progress.ts';
+	import { getSettings } from '#lib/profile.ts';
+	import { getPowerCurve, type PowerCurveHistoryPoint } from '#lib/powercurve.ts';
+	import LineChart from '#lib/components/LineChart.svelte';
+	import StoryCards, { statementLabel } from '#lib/components/StoryCards.svelte';
+	import ZoneBars from '#lib/components/ZoneBars.svelte';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import { panorama, pivot } from '#lib/rekta/rekta.js';
 
 	// 'no-training-load': rides exist but none has a TSS (usually no FTP/LTHR yet), unlike 'no-activities'.
 	let viewState: 'loading' | 'no-activities' | 'no-training-load' | 'error' | 'ready' =
@@ -271,11 +271,11 @@
 					{/if}
 					<div class="rk-tile" style="--rk-i: 2">
 						<span class="rk-stat">
-							<b
-								>{progress ? Math.round(progress.lifetime_distance_meters / 1000) : '–'}<small
-									>km</small
-								></b
-							>
+							<b>
+								{progress ? Math.round(progress.lifetime_distance_meters / 1000) : '–'}<small>
+									km
+								</small>
+							</b>
 							<span>insgesamt gefahren</span>
 						</span>
 					</div>
@@ -341,9 +341,9 @@
 					{/if}
 					<a class="rk-tile" style="--rk-i: 7" href={resolve('/(app)/rueckblick')}>
 						<span class="rk-kicker">dein Jahr</span>
-						<span class="rk-stat"
-							><b>{new Date().getFullYear()}</b><span>Jahresrückblick</span></span
-						>
+						<span class="rk-stat">
+							<b>{new Date().getFullYear()}</b><span>Jahresrückblick</span>
+						</span>
 					</a>
 				{/snippet}
 			</StoryCards>

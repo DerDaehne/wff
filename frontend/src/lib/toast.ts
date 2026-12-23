@@ -1,5 +1,5 @@
 // The (app) layout hands its Rekta toaster over here; without an undo button Rekta adds no words of its own.
-import type { Toaster } from '$lib/rekta/rekta.js';
+import type { Toaster } from '#lib/rekta/rekta.js';
 
 let current: Toaster | null = null;
 

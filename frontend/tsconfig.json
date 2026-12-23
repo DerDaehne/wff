@@ -1,16 +1,10 @@
 {
-	"extends": "./.svelte-kit/tsconfig.json",
+	"extends": "$app/tsconfig",
 	"compilerOptions": {
-		"rewriteRelativeImportExtensions": true,
-		"allowJs": true,
-		"checkJs": true,
-		"esModuleInterop": true,
-		"forceConsistentCasingInFileNames": true,
-		"resolveJsonModule": true,
-		"skipLibCheck": true,
 		"sourceMap": true,
-		"strict": true,
-		"moduleResolution": "bundler"
-	}
-	// Change include/exclude in kit's typescript.config (vite.config.ts): here they'd replace the generated ones.
+		"strict": true
+	},
+	"include": ["src", "vite.config.ts"],
+	// The vendored rekta*.js are not ours to type-check (checkJs); Rekta's .d.ts files beside them type them.
+	"exclude": ["src/lib/rekta/*.js"]
 }

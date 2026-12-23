@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { sheet } from '$lib/rekta/rekta.js';
+	import { sheet } from '#lib/rekta/rekta.js';
 
 	let { title, onClose, children }: { title: string; onClose: () => void; children: Snippet } =
 		$props();

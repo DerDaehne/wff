@@ -75,13 +75,13 @@
       "metric": "33 min davon · 33 min Puls aufgezeichnet",
       "metrics": [
         {
-          "value": "33 min",
-          "unit": "",
+          "value": "33",
+          "unit": "min",
           "label": "Grundlage"
         },
         {
-          "value": "33 min",
-          "unit": "",
+          "value": "33",
+          "unit": "min",
           "label": "Insgesamt aufgezeichnet"
         }
       ],
@@ -137,13 +137,13 @@
         "metric": "33 min davon · 33 min Puls aufgezeichnet",
         "metrics": [
           {
-            "value": "33 min",
-            "unit": "",
+            "value": "33",
+            "unit": "min",
             "label": "Grundlage"
           },
           {
-            "value": "33 min",
-            "unit": "",
+            "value": "33",
+            "unit": "min",
             "label": "Insgesamt aufgezeichnet"
           }
         ],
