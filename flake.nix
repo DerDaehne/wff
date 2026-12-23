@@ -7,7 +7,7 @@
 
   outputs = { self, nixpkgs }:
     let
-      systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
+      systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       linuxSystems = [ "x86_64-linux" "aarch64-linux" ];
       # TimescaleDB is unfree in nixpkgs (Timescale License parts beside the Apache core); local dev needs it.
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs {
@@ -60,7 +60,7 @@
           });
         in
         { inherit backend frontend; }
-        // nixpkgs.lib.optionalAttrs (builtins.elem pkgs.system linuxSystems) {
+        // nixpkgs.lib.optionalAttrs (builtins.elem pkgs.stdenv.hostPlatform.system linuxSystems) {
           docker = pkgs.dockerTools.buildLayeredImage {
             name = "wff-backend";
             tag = "latest";

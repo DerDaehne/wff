@@ -84,14 +84,14 @@
 {:else if viewState === 'error'}
 	<p role="alert">{errorMessage}</p>
 {:else if rideA && rideB}
-	{@const rows = [
+	{const rows = $derived([
 		['Dauer', formatDuration(rideA.moving_seconds), formatDuration(rideB.moving_seconds)],
 		['Distanz', formatDistance(rideA.distance_meters), formatDistance(rideB.distance_meters)],
 		['⌀ Tempo', avgSpeedKmh(rideA), avgSpeedKmh(rideB)],
 		['⌀ Leistung', watts(rideA.avg_power_watts), watts(rideB.avg_power_watts)],
 		['⌀ Puls', bpm(rideA.avg_heart_rate), bpm(rideB.avg_heart_rate)],
 		['Wind', windLabel(weatherA), windLabel(weatherB)]
-	]}
+	])}
 	<!-- One figure per row, the two rides side by side, no box around the comparison. -->
 	<ul class="rk-rows compare">
 		<li class="head">

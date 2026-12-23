@@ -34,6 +34,8 @@ function filesUnder(path: string): string[] {
 }
 
 export default defineConfig({
+	// MapLibre alone is about a megabyte; it is its own chunk, loaded with the map.
+	build: { chunkSizeWarningLimit: 1100 },
 	server: {
 		// One origin in dev too: the backend has no CORS headers, and WebAuthn's origin check needs one origin.
 		proxy: {
@@ -94,11 +96,11 @@ export default defineConfig({
 				additionalManifestEntries: [{ url: '/', revision: '__INDEX_HTML_REVISION__' }],
 				generateSW: {
 					// woff2: Figtree (Rekta) must work offline too; two variable files, ~30 KB.
-					globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
+					globPatterns: ['client/**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
+					// Set here, or the plugin adds its own patterns: every file twice, and one for prerendered pages we lack.
+					modifyURLPrefix: { 'client/': '' },
 					// adapter-static writes index.html after this build; kit.adapterFallback's workaround raced under nix build.
-					navigateFallback: '/',
-					// Nothing is prerendered, and the plugin adds a pattern for it that then matches no file.
-					globStrict: false
+					navigateFallback: '/'
 				}
 			}
 		)

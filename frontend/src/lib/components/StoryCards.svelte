@@ -23,6 +23,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { resolve } from '$app/paths';
 	import type { Snippet } from 'svelte';
 	import Sheet from './Sheet.svelte';
@@ -111,17 +112,15 @@
 
 {#if groups.length > 0 || tiles}
 	<!-- Tiles that open are one tab stop; the arrows move among them (Rekta grid()). -->
-	<section class="rk-tiles story" aria-label={label} use:grid>
+	<section class="rk-tiles story" aria-label={label} {@attach fromAction(grid)}>
 		{@render tiles?.(sheetFor)}
 		{#each groups.filter((g) => !own.includes(g.kind)) as group, i (i)}
-			{@const status = statusOf[group.kind]}
-			{@const metrics = metricsOf(group)}
-			{@const span = spanOf(group)}
+			{const status = $derived(statusOf[group.kind])}
+			{const metrics = $derived(metricsOf(group))}
+			{const span = $derived(spanOf(group))}
 			<button
 				type="button"
-				class="rk-tile"
-				class:rk-w2={span !== 'one'}
-				class:tall={span === 'tall'}
+				class={['rk-tile', { 'rk-w2': span !== 'one', tall: span === 'tall' }]}
 				data-status={status?.status}
 				style="--rk-i: {i}"
 				onclick={() => (activeGroup = group)}
@@ -148,14 +147,14 @@
 {/if}
 
 {#if activeGroup}
-	{@const group = activeGroup}
-	{@const metrics = metricsOf(group)}
-	{@const spark = context[group.kind]}
+	{const group = $derived(activeGroup)}
+	{const metrics = $derived(metricsOf(group))}
+	{const spark = $derived(context[group.kind])}
 	<Sheet title={statementLabel[group.kind]} onClose={closeDetail}>
 		{#if metrics.length > 0}
 			<div class="rk-tiles detail-stats">
 				{#each metrics as m, i (i)}
-					<div class="rk-tile" class:rk-w2={tileSpan([m]) !== 'one'} style="--rk-i: {i}">
+					<div class={['rk-tile', tileSpan([m]) !== 'one' && 'rk-w2']} style="--rk-i: {i}">
 						<span class="rk-stat">
 							<b>
 								{m.value}{#if m.unit}<small>{m.unit}</small>{/if}

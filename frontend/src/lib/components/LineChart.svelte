@@ -49,6 +49,7 @@
 	} = $props();
 
 	// The viewBox tracks the measured width so one SVG unit is one CSS pixel: labels keep their size on a phone.
+	// The height is fixed in CSS too: measured from the width, it would resize the box being measured.
 	let measuredWidth = $state(0);
 	let width = $derived(Math.min(measuredWidth || maxWidth, maxWidth));
 
@@ -192,7 +193,7 @@
 		{/each}
 	</div>
 {:else}
-	<div class="rk-chart" class:bare>
+	<div class={['rk-chart', { bare }]}>
 		{#if !bare && series.length > 1}
 			<ul class="rk-legend">
 				{#each series as s, i (s.name)}
@@ -206,6 +207,7 @@
 			<svg
 				class="rk-chart-svg"
 				viewBox="0 0 {width} {height}"
+				style:height="{height}px"
 				role="img"
 				aria-label={ariaLabel}
 				tabindex={bare ? undefined : 0}
@@ -256,7 +258,7 @@
 						y2={height - padBottom}
 					/>
 					{#each series as s, i (s.name)}
-						{@const v = s.values[hoverIndex]}
+						{const v = $derived(s.values[hoverIndex])}
 						{#if v !== null}
 							<circle class="rk-chart-dot rk-s{i}" cx={hoverX} cy={scaleY(v)} r="4" />
 						{/if}
@@ -268,7 +270,7 @@
 			<div class="tip" aria-hidden="true">
 				<strong>{xFormat(xValues[hoverIndex])}</strong>
 				{#each series as s (s.name)}
-					{@const v = s.values[hoverIndex]}
+					{const v = $derived(s.values[hoverIndex])}
 					{#if v !== null}
 						<span>{series.length > 1 ? `${s.name}: ` : ''}{yFormat(v)}</span>
 					{/if}

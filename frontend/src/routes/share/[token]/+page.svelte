@@ -33,7 +33,7 @@
 </script>
 
 {#snippet figure(value: string)}
-	{@const [number, unit] = value.split(' ')}
+	{const [number, unit] = $derived(value.split(' '))}
 	<b>
 		{number}{#if unit}<small>{unit}</small>{/if}
 	</b>

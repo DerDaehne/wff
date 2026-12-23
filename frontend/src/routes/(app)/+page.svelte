@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { getTrainingLoad, type DayLoad, type Insight } from '#lib/trainingload.ts';
@@ -210,7 +211,7 @@
 	/>
 {:else if viewState === 'ready'}
 	<!-- Rekta panorama: sections side by side on a wide screen, each scrolling alone; stacked on a phone. -->
-	<div class="rk-panorama" aria-labelledby="home-title" use:panorama>
+	<div class="rk-panorama" aria-labelledby="home-title" {@attach fromAction(panorama)}>
 		<section class="rk-sec overview" aria-labelledby="home-title">
 			<!-- The answer first: what the training says is this place's one title; the tiles below are its figures. -->
 			<header class="head">
@@ -332,7 +333,9 @@
 									<b>{formatDecimal(lastRide.distance_meters / 1000, 1)}<small>km</small></b>
 								{:else}
 									<!-- A ride on a trainer went no km: its time instead. -->
-									{@const [value, unit] = formatDuration(lastRide.moving_seconds).split(' ')}
+									{const [value, unit] = $derived(
+										formatDuration(lastRide.moving_seconds).split(' ')
+									)}
 									<b>{value}<small>{unit}</small></b>
 								{/if}
 								<span>{formatRideDay(lastRide)}</span>
@@ -434,7 +437,12 @@
 		{#if progress}
 			<section class="rk-sec">
 				<h2 class="rk-group">Wirst du besser?</h2>
-				<div class="rk-pivot facets" role="tablist" aria-label="Kennzahl wählen" use:facetPivot>
+				<div
+					class="rk-pivot facets"
+					role="tablist"
+					aria-label="Kennzahl wählen"
+					{@attach fromAction(facetPivot)}
+				>
 					{#each pills as p (p.key)}
 						<button
 							type="button"
@@ -517,7 +525,7 @@
 								{/if}
 							</p>
 						{:else}
-							{@const metric = progressMetrics.find((m) => m.key === p.key)!}
+							{const metric = $derived(progressMetrics.find((m) => m.key === p.key)!)}
 							<LineChart
 								xValues={progress.weeks.map((w) => new Date(w.start).getTime())}
 								series={[{ name: metric.label, values: progress.weeks.map((w) => w[metric.key]) }]}

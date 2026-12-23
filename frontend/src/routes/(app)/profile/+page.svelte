@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { confirm, grid, panorama } from '#lib/rekta/rekta.js';
 	import { toast } from '#lib/toast.ts';
 	import { keepFocus } from '#lib/focus.ts';
@@ -221,7 +222,7 @@
 	{/if}
 {:else}
 	<!-- Rekta panorama: side by side on a wide screen, stacked on a phone; the first section is the overview. -->
-	<div class="rk-panorama" aria-labelledby="profile-title" use:panorama>
+	<div class="rk-panorama" aria-labelledby="profile-title" {@attach fromAction(panorama)}>
 		<section class="rk-sec" aria-labelledby="profile-title">
 			<header class="head">
 				<p class="rk-kicker">@{username}</p>
@@ -247,7 +248,7 @@
 
 			<!-- Places below the profile open as tiles (Rekta: a tile that opens is a link to a place). -->
 			<h2 class="rk-group">Mehr</h2>
-			<div class="rk-tiles" use:grid>
+			<div class="rk-tiles" {@attach fromAction(grid)}>
 				<a class="rk-tile rk-w2" href={resolve('/(app)/raeder')} style="--rk-i: 0">
 					<span class="rk-kicker">deine Räder</span>
 					<span class="rk-tile-msg">

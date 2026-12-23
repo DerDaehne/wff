@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { getYearReview, type YearReview } from '#lib/yearreview.ts';
@@ -39,7 +40,7 @@
 </script>
 
 {#snippet figure(value: string)}
-	{@const [number, unit] = value.split(' ')}
+	{const [number, unit] = $derived(value.split(' '))}
 	<b>
 		{number}{#if unit}<small>{unit}</small>{/if}
 	</b>
@@ -61,7 +62,7 @@
 	<EmptyState message="Keine Fahrten im Jahr {year}." />
 {:else if review}
 	<!-- The records open their ride and wear Rekta's success fill with the word, as a record on a ride does. -->
-	<section class="rk-tiles" aria-label="Dein Jahr in Zahlen" use:grid>
+	<section class="rk-tiles" aria-label="Dein Jahr in Zahlen" {@attach fromAction(grid)}>
 		<div class="rk-tile" style="--rk-i: 0">
 			<span class="rk-stat">
 				<b>{review.ride_count}</b><span>{review.ride_count === 1 ? 'Fahrt' : 'Fahrten'}</span>

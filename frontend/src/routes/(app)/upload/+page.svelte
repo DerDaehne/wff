@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { confirm, drop } from '#lib/rekta/rekta.js';
 	import { toast } from '#lib/toast.ts';
 	import { keepFocus } from '#lib/focus.ts';
@@ -139,7 +140,7 @@
 {/if}
 
 <!-- Rekta's drop zone: a dragged file makes the dashed frame solid; a drop or a choice uploads. -->
-<label class="rk-drop" use:dropZone>
+<label class="rk-drop" {@attach fromAction(dropZone)}>
 	<input bind:this={fileInput} type="file" accept=".fit" disabled={status === 'uploading'} />
 	{#if status === 'uploading'}
 		<b>Wird hochgeladen…</b>

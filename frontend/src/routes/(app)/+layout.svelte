@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { onMount } from 'svelte';
 	import { afterNavigate, goto, onNavigate, snapshot } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -191,7 +192,7 @@
 {:else if authState === 'authed'}
 	<main class="rk-place" bind:this={placeEl}>
 		{#if isTop}
-			<nav class="rk-pivot rk-pivot--nav" aria-label="Orte" use:strip>
+			<nav class="rk-pivot rk-pivot--nav" aria-label="Orte" {@attach fromAction(strip)}>
 				{#each places as p (p.href)}
 					<a href={p.href} aria-current={page.url.pathname === p.href ? 'page' : undefined}>
 						{p.label}
@@ -213,10 +214,10 @@
 		</div>
 	</main>
 
-	<div class="rk-toasts" role="status" aria-atomic="false" use:toastRegion></div>
+	<div class="rk-toasts" role="status" aria-atomic="false" {@attach fromAction(toastRegion)}></div>
 
 	<!-- appbar(): on a phone, with the places in the bar, every command is in "mehr"; wider, what won't fit. -->
-	<div class="rk-appbar" role="region" aria-label="App-Leiste" use:appbar>
+	<div class="rk-appbar" role="region" aria-label="App-Leiste" {@attach fromAction(appbar)}>
 		{#if parent}
 			<button class="rk-ab rk-ab-back" type="button" onclick={back}>
 				<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 4 5 10l6 6M5 10h11" /></svg>

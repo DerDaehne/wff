@@ -48,9 +48,9 @@
 	<!-- Hairline rows, no cards; you are the bold row. -->
 	<ul class="rk-rows entries">
 		{#each result.entries as entry (entry.display_name)}
-			<li class:you={entry.is_you}>
+			<li class={{ you: entry.is_you }}>
 				<span>{entry.display_name}{entry.is_you ? ' (du)' : ''}</span>
-				<span class="delta" class:none={entry.delta_ctl === null}>
+				<span class={['delta', entry.delta_ctl === null && 'none']}>
 					{formatDelta(entry.delta_ctl)}
 				</span>
 			</li>

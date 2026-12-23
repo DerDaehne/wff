@@ -1,12 +1,11 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { tileSpan } from '#lib/tilefit.ts';
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
-	import { Map, LngLatBounds, setWorkerUrl } from 'maplibre-gl';
-	import 'maplibre-gl/dist/maplibre-gl.css';
-	import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+	import type { Map } from 'maplibre-gl';
 	import {
 		getActivitySamples,
 		getActivityWeather,
@@ -33,9 +32,6 @@
 	import { confirm, pivot } from '#lib/rekta/rekta.js';
 	import { toast } from '#lib/toast.ts';
 
-	// Vite can't follow MapLibre's runtime worker URL; ?worker (not just ?url) also bundles the worker's imports.
-	setWorkerUrl(maplibreWorkerUrl);
-
 	let viewState: 'loading' | 'error' | 'ready' = $state('loading');
 	let errorMessage = $state('');
 	let samples: Sample[] = $state([]);
@@ -45,6 +41,9 @@
 	let laps: Lap[] = $state([]);
 	let mapContainer: HTMLDivElement = $state()!;
 	let map: Map | null = null;
+	let mapRequested = false;
+	let mapFailed = $state(false);
+	let destroyed = false;
 
 	// Karte and Analyse stay mounted, only hidden: the map is expensive to tear down and recreate.
 	let activeTab: 'uebersicht' | 'karte' | 'analyse' = $state('uebersicht');
@@ -385,15 +384,21 @@
 		}
 	});
 
-	// The map div renders only once ready with GPS data, so map creation reacts to mapContainer, not onMount.
+	// Created on the first look at Karte: visible by then, as a map made behind a hidden tab stays blank.
 	$effect(() => {
-		if (map || gpsCoords.length < 2 || !mapContainer) return;
-		map = new Map({
-			container: mapContainer,
-			style: mapStyleUrl(),
-			bounds: gpsCoords.reduce((b, c) => b.extend(c), new LngLatBounds(gpsCoords[0], gpsCoords[0])),
-			fitBoundsOptions: { padding: 32 }
+		if (mapRequested || activeTab !== 'karte' || !mapContainer) return;
+		mapRequested = true;
+		showMap().catch(() => {
+			mapRequested = false;
+			mapFailed = true;
 		});
+	});
+
+	async function showMap() {
+		const { createRideMap } = await import('#lib/ridemap.ts');
+		if (destroyed) return;
+		mapFailed = false;
+		map = createRideMap(mapContainer, mapStyleUrl(), gpsCoords);
 		map.on('load', () => {
 			map?.addSource('track', {
 				type: 'geojson',
@@ -411,7 +416,7 @@
 			});
 			mapReady = true;
 		});
-	});
+	}
 
 	// Over the plain track, so a gap shows the line, not a hole; rebuilt per change, as lo and hi are baked in.
 	$effect(() => {
@@ -444,18 +449,8 @@
 	});
 
 	onDestroy(() => {
+		destroyed = true;
 		map?.remove();
-	});
-
-	// A map created behind a hidden tab has a 0×0 canvas and stays blank; resize() re-reads the visible size.
-	$effect(() => {
-		if (activeTab !== 'karte' || !map) return;
-		map.resize();
-		// resize() keeps the 0×0 framing, which can leave the track off to one side.
-		map.fitBounds(
-			gpsCoords.reduce((b, c) => b.extend(c), new LngLatBounds(gpsCoords[0], gpsCoords[0])),
-			{ padding: 32, animate: false }
-		);
 	});
 </script>
 
@@ -469,7 +464,12 @@
 		<h1 class="rk-title">{story?.title || 'Deine Fahrt'}</h1>
 	</header>
 
-	<div class="rk-pivot facets" role="tablist" aria-label="Ansicht wählen" use:facetPivot>
+	<div
+		class="rk-pivot facets"
+		role="tablist"
+		aria-label="Ansicht wählen"
+		{@attach fromAction(facetPivot)}
+	>
 		{#each tabs as t (t.key)}
 			<button
 				type="button"
@@ -527,7 +527,7 @@
 				</div>
 			{/if}
 			{#each gridStats as stat, i (stat.label)}
-				<div class="rk-tile" class:rk-w2={tileSpan([stat]) !== 'one'} style="--rk-i: {i + 2}">
+				<div class={['rk-tile', tileSpan([stat]) !== 'one' && 'rk-w2']} style="--rk-i: {i + 2}">
 					<span class="rk-stat">
 						<b>
 							{stat.value}{#if stat.unit}<small>{stat.unit}</small>{/if}
@@ -659,6 +659,12 @@
 						</label>
 					{/each}
 				</fieldset>
+				{#if mapFailed}
+					<p class="rk-empty" data-status="error" role="alert">
+						Die Karte konnte nicht geladen werden. Wechsle kurz die Ansicht, um es erneut zu
+						versuchen.
+					</p>
+				{/if}
 				<div class="map" bind:this={mapContainer}></div>
 				{#if coloredTrack}
 					<div class="color-legend">

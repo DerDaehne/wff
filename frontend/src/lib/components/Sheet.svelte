@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { sheet } from '#lib/rekta/rekta.js';
 
 	let { title, onClose, children }: { title: string; onClose: () => void; children: Snippet } =
@@ -11,7 +12,8 @@
 		const behaviour = sheet(dialog);
 		dialog.showModal();
 		// So the phone's back gesture closes the sheet instead of leaving the app.
-		history.pushState({ sheet: true }, '');
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the page's own address, not a route
+		const pushed = goto('', { shallow: true });
 		let closedByBack = false;
 		const onPopstate = () => {
 			closedByBack = true;
@@ -19,7 +21,7 @@
 		};
 		// Escape, the shading or the close button: take the pushed entry off, so the next back leaves the place.
 		const onDialogClose = () => {
-			if (!closedByBack) history.back();
+			if (!closedByBack) pushed.then(() => history.back());
 			onClose();
 		};
 		window.addEventListener('popstate', onPopstate);
