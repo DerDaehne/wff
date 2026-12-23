@@ -304,8 +304,6 @@
 	.phone {
 		max-width: 60ch;
 		margin-top: var(--rk-space-xl);
-		padding-top: var(--rk-space-m);
-		border-top: 1px solid var(--rk-text-contrast-low);
 	}
 
 	.phone summary {

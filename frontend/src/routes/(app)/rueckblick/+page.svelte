@@ -38,6 +38,13 @@
 	}
 </script>
 
+{#snippet figure(value: string)}
+	{@const [number, unit] = value.split(' ')}
+	<b
+		>{number}{#if unit}<small>{unit}</small>{/if}</b
+	>
+{/snippet}
+
 <header class="head">
 	<h1 class="rk-title">Dein Jahr {year}</h1>
 	<p class="rk-actions">
@@ -63,23 +70,23 @@
 		</div>
 		<!-- A year on the trainer went no km and no metre up: no tiles of 0. -->
 		{#if review.distance_meters > 0}
-			<div class="rk-tile" style="--rk-i: 1">
+			<div class="rk-tile rk-w2" style="--rk-i: 1">
 				<span class="rk-stat"
-					><b>{formatDistance(review.distance_meters)}</b><span>Distanz</span></span
+					>{@render figure(formatDistance(review.distance_meters))}<span>Distanz</span></span
 				>
 			</div>
 		{/if}
 		{#if review.elevation_gain_meters > 0}
-			<div class="rk-tile" style="--rk-i: 2">
+			<div class="rk-tile rk-w2" style="--rk-i: 2">
 				<span class="rk-stat"
 					><b>{Math.round(review.elevation_gain_meters)}<small>hm</small></b><span>Höhenmeter</span
 					></span
 				>
 			</div>
 		{/if}
-		<div class="rk-tile" style="--rk-i: 3">
+		<div class="rk-tile rk-w2" style="--rk-i: 3">
 			<span class="rk-stat"
-				><b>{formatDuration(review.moving_seconds)}</b><span
+				>{@render figure(formatDuration(review.moving_seconds))}<span
 					>auf dem Rad{#if review.indoor_moving_seconds > 0}, davon {formatDuration(
 							review.indoor_moving_seconds
 						)} drinnen{/if}</span
@@ -96,7 +103,7 @@
 				<span class="rk-tile-word">Rekord</span>
 				<span class="rk-kicker">deine weiteste Fahrt</span>
 				<span class="rk-stat"
-					><b>{formatDistance(review.longest_ride.value)}</b><span
+					>{@render figure(formatDistance(review.longest_ride.value))}<span
 						>am {rideDate(review.longest_ride.started_at)}</span
 					></span
 				>

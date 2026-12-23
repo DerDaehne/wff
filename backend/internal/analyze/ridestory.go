@@ -579,7 +579,7 @@ func climbStatement(f RideFacts) (Statement, bool) {
 		{Value: decimal(c.GradePct, 1), Unit: "%", Label: "Steigung"},
 		{Value: climbValue, Unit: climbUnit, Label: "Dauer"},
 		{Value: fmt.Sprintf("%d", int(c.VAM+0.5)), Unit: "hm/h", Label: "Kletterrate"},
-		{Value: fmt.Sprintf("%d", int(c.GainMeters+0.5)), Unit: "Höhenmeter"},
+		{Value: fmt.Sprintf("%d", int(c.GainMeters+0.5)), Unit: "hm", Label: "Höhenmeter"},
 	}
 
 	if wkg, ok := c.RelativePowerWkg(); ok && f.WeightKg != nil && *f.WeightKg > 0 {
@@ -643,7 +643,7 @@ func terrainContextStatement(f RideFacts) (Statement, bool) {
 		Text: "Die Strecke war hügelig. Bergauf steigt die Anstrengung stark an, " +
 			"auch wenn die Durchschnittsgeschwindigkeit dadurch niedriger aussieht.",
 		Metric:  fmt.Sprintf("%d Höhenmeter", int(gain+0.5)),
-		Metrics: []Stat{{Value: fmt.Sprintf("%d", int(gain+0.5)), Unit: "Höhenmeter"}},
+		Metrics: []Stat{{Value: fmt.Sprintf("%d", int(gain+0.5)), Unit: "hm", Label: "Höhenmeter"}},
 		Kind:    "context",
 	}, true
 }
@@ -757,7 +757,7 @@ func terrainStatement(c CourseStats, metersPerKm float64) Statement {
 		Metric: fmt.Sprintf("%d Höhenmeter · %d hm pro km",
 			int(c.ElevationGainMeters+0.5), int(metersPerKm+0.5)),
 		Metrics: []Stat{
-			{Value: fmt.Sprintf("%d", int(c.ElevationGainMeters+0.5)), Unit: "Höhenmeter"},
+			{Value: fmt.Sprintf("%d", int(c.ElevationGainMeters+0.5)), Unit: "hm", Label: "Höhenmeter"},
 			{Value: fmt.Sprintf("%d", int(metersPerKm+0.5)), Unit: "hm/km"},
 		},
 		Kind: "context",
@@ -809,6 +809,11 @@ func durationParts(seconds int) (value, unit string) {
 		return fmt.Sprintf("%d:%02d", h, m), "h"
 	}
 	return fmt.Sprintf("%d", m), "min"
+}
+
+func durationStat(seconds int, label string) Stat {
+	value, unit := durationParts(seconds)
+	return Stat{Value: value, Unit: unit, Label: label}
 }
 
 // AssumedThresholdStatement is neutral, not a warning: the assumed load is still the best figure there is.

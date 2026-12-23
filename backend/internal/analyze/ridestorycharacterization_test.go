@@ -189,13 +189,13 @@ const rideStoryEveryFactGolden = `{
       "metric": "1:20 h davon · 1:56 h Puls aufgezeichnet",
       "metrics": [
         {
-          "value": "1:20 h",
-          "unit": "",
+          "value": "1:20",
+          "unit": "h",
           "label": "Grundlage"
         },
         {
-          "value": "1:56 h",
-          "unit": "",
+          "value": "1:56",
+          "unit": "h",
           "label": "Insgesamt aufgezeichnet"
         }
       ],
@@ -219,8 +219,8 @@ const rideStoryEveryFactGolden = `{
       "metrics": [
         {
           "value": "640",
-          "unit": "Höhenmeter",
-          "label": ""
+          "unit": "hm",
+          "label": "Höhenmeter"
         }
       ],
       "kind": "context"
@@ -272,12 +272,12 @@ const rideStoryEveryFactGolden = `{
       "metrics": [
         {
           "value": "640",
-          "unit": "Höhenmeter",
+          "unit": "hm",
           "label": "Neuer Rekord"
         },
         {
           "value": "600",
-          "unit": "Höhenmeter",
+          "unit": "hm",
           "label": "Bisher"
         }
       ],
@@ -334,13 +334,13 @@ const rideStoryEveryFactGolden = `{
         "metric": "1:20 h davon · 1:56 h Puls aufgezeichnet",
         "metrics": [
           {
-            "value": "1:20 h",
-            "unit": "",
+            "value": "1:20",
+            "unit": "h",
             "label": "Grundlage"
           },
           {
-            "value": "1:56 h",
-            "unit": "",
+            "value": "1:56",
+            "unit": "h",
             "label": "Insgesamt aufgezeichnet"
           }
         ],
@@ -480,8 +480,8 @@ const rideStoryCourseGolden = `{
         },
         {
           "value": "180",
-          "unit": "Höhenmeter",
-          "label": ""
+          "unit": "hm",
+          "label": "Höhenmeter"
         },
         {
           "value": "3,3",
@@ -519,8 +519,8 @@ const rideStoryCourseGolden = `{
       "metrics": [
         {
           "value": "420",
-          "unit": "Höhenmeter",
-          "label": ""
+          "unit": "hm",
+          "label": "Höhenmeter"
         },
         {
           "value": "14",
@@ -648,8 +648,8 @@ const rideStoryIntervalGolden = `{
       "metric": "1:00 h Puls aufgezeichnet",
       "metrics": [
         {
-          "value": "1:00 h",
-          "unit": "",
+          "value": "1:00",
+          "unit": "h",
           "label": "Puls aufgezeichnet"
         }
       ],
@@ -705,8 +705,8 @@ const rideStoryIntervalGolden = `{
         "metric": "1:00 h Puls aufgezeichnet",
         "metrics": [
           {
-            "value": "1:00 h",
-            "unit": "",
+            "value": "1:00",
+            "unit": "h",
             "label": "Puls aufgezeichnet"
           }
         ],

@@ -60,7 +60,7 @@
 	.assumed-note {
 		margin: 0 0 var(--rk-space-m);
 		color: var(--rk-text-contrast-high);
-		font-size: var(--rk-font-size-xs);
+		font-size: var(--rk-font-size-small);
 	}
 
 	ul {
@@ -74,6 +74,6 @@
 	.meaning {
 		margin-top: var(--rk-space-xs);
 		color: var(--rk-text-contrast-high);
-		font-size: var(--rk-font-size-xs);
+		font-size: var(--rk-font-size-small);
 	}
 </style>

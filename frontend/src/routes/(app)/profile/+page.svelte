@@ -605,8 +605,6 @@
 		gap: var(--rk-space-xs);
 		justify-items: start;
 		margin-top: var(--rk-space-s);
-		padding-left: var(--rk-space-m);
-		border-left: 2px solid var(--rk-text-contrast-low);
 	}
 
 	.rk-rows > li {

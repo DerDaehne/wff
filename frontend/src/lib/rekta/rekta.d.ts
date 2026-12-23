@@ -1,11 +1,12 @@
 /*! Rekta Design, vendored by WFF. Do not edit: run frontend/scripts/sync-rekta.mjs.
  * Source: https://github.com/DerDaehne/rekta-design
- * Commit: d8a28c7e30fa21d9759b9da76885313d27b7ab97
+ * Commit: 40ccca119f58944f428042578fee19bfabfe60ae
+ * Tag: v0.7.0
  * Generator: scripts/build.mjs -> dist/rekta.d.ts
- * SHA-256 of everything below this header: 9d9b75f80a2714fbb3c006c44836dc0092c6d4790868ef3cdae8b860adc33ada
+ * SHA-256 of everything below this header: a5765e1aa3b113097196c98f8d51d31f7e1cc2506990450d99c7018101a02e75
  * License: MIT (code, tokens, CSS, JS), see LICENSE and NOTICE in the source repository;
  * some token values derive from the Porsche Design System (Apache-2.0, values only).
- * Barlow: SIL Open Font License 1.1, see fonts/OFL.txt.
+ * Figtree: SIL Open Font License 1.1, see fonts/OFL.txt.
  */
 // Rekta Design: TypeScript declarations for rekta.js. Written by hand next to the script; docs/behaviour.md is the
 // prose for every member. --check fails when an export of rekta.js has no declaration here, or this declares one
@@ -437,7 +438,8 @@ export declare function virtual(el: HTMLElement, options: {
   readonly count: number;
 };
 
-export interface UndoAction { label: string; run: () => unknown; undo: () => unknown; redo?: () => unknown; }
+/** by: the name of the program that took the step; the person's own steps leave it out. */
+export interface UndoAction { label: string; run: () => unknown; undo: () => unknown; redo?: () => unknown; by?: string; }
 export declare function undoStack(options?: { toaster?: Toaster | null; limit?: number }): Destroyable & {
   do(action: UndoAction): Promise<void>;
   /** Resolves false when there was nothing to undo. */
@@ -445,7 +447,7 @@ export declare function undoStack(options?: { toaster?: Toaster | null; limit?: 
   redo(): Promise<boolean>;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
-  entries(): { label: string; at: number; done: boolean }[];
+  entries(): { label: string; by: string; at: number; done: boolean }[];
   clear(): void;
 };
 
@@ -500,6 +502,12 @@ export declare function presence(scope: Element, options: { items?: (() => Eleme
 export declare function tileUpdate(tile: HTMLElement, change: () => void, options?: { kind?: 'peek' | 'flip' }): Promise<void>;
 /** A short indicator stands in place of an app-bar control and turns back `timing.level` after the last call. */
 export declare function indicate(control: HTMLElement, content: Element): void;
+/** A clock's or countdown's figures change: only the characters that changed roll. */
+export declare function roll(el: Element, text: string): Promise<void>;
+/** Gaps between items stretch while someone scrolls fast, and the content gives at the end. start() calls it. */
+export declare function elastic(root?: ParentNode): { destroy(): void };
+/** The keyboard's focus ring travels from one control of a group to the next. start() calls it. */
+export declare function ringTravels(root?: ParentNode): { destroy(): void };
 /** A part that answers a gesture nobody can see hints at it when tapped: the gesture's way and back. */
 export declare function nudge(el: Element, direction: 'left' | 'right' | 'up' | 'down'): Promise<void>;
 /** `points` as in the polyline's attribute ("0,4 10,2 20,6"). */

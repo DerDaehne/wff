@@ -69,7 +69,7 @@ h3 {
 	display: flex;
 	justify-content: space-between;
 	margin-top: var(--rk-space-xs);
-	font-size: var(--rk-font-size-xxs);
+	font-size: var(--rk-font-size-meta);
 	color: var(--rk-text-contrast-high);
 }
 
@@ -89,7 +89,7 @@ h3 {
 /* A unit beside a stat's figure, smaller than the figure. */
 .rk-stat b small {
 	margin-left: 0.2em;
-	font-size: var(--rk-font-size-s);
+	font-size: var(--rk-font-size-body);
 	font-weight: var(--rk-font-weight-medium);
 }
 

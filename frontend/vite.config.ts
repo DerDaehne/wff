@@ -98,7 +98,7 @@ export default defineConfig({
 				}
 			},
 			workbox: {
-				// woff2: Barlow (Rekta) must work offline too; five weights, ~110 KB.
+				// woff2: Figtree (Rekta) must work offline too; two variable files, ~30 KB.
 				globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
 				// adapter-static writes index.html after this build; kit.adapterFallback's workaround raced under nix build.
 				navigateFallback: 'index.html',

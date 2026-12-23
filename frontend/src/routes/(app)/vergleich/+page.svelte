@@ -78,12 +78,12 @@
 	}
 
 	.delta {
-		font-size: var(--rk-font-size-m);
+		font-size: var(--rk-font-size-sub);
 		font-variant-numeric: tabular-nums;
 	}
 
 	.delta.none {
-		font-size: var(--rk-font-size-xs);
+		font-size: var(--rk-font-size-small);
 		color: var(--rk-text-contrast-high);
 	}
 </style>

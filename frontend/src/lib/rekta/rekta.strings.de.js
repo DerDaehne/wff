@@ -1,11 +1,12 @@
 /*! Rekta Design, vendored by WFF. Do not edit: run frontend/scripts/sync-rekta.mjs.
  * Source: https://github.com/DerDaehne/rekta-design
- * Commit: d8a28c7e30fa21d9759b9da76885313d27b7ab97
+ * Commit: 40ccca119f58944f428042578fee19bfabfe60ae
+ * Tag: v0.7.0
  * Generator: scripts/build.mjs -> dist/rekta.strings.de.js
  * SHA-256 of everything below this header: 86f0dd314248a57b8e39f360c7a47a3f5f8bce01091627e7b2c942dba5ea64f2
  * License: MIT (code, tokens, CSS, JS), see LICENSE and NOTICE in the source repository;
  * some token values derive from the Porsche Design System (Apache-2.0, values only).
- * Barlow: SIL Open Font License 1.1, see fonts/OFL.txt.
+ * Figtree: SIL Open Font License 1.1, see fonts/OFL.txt.
  */
 // Rekta Design: rekta.js's words in German. Rekta.start({ locale: 'de', strings: de }) uses them; any can be replaced
 // on its own. --check keeps the keys the same as the English catalogue in rekta.js.

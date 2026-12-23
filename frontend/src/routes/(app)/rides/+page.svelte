@@ -268,7 +268,7 @@
 	}
 
 	.figure b {
-		font-size: var(--rk-font-size-m);
+		font-size: var(--rk-font-size-sub);
 		font-weight: var(--rk-font-weight-medium);
 		font-variant-numeric: tabular-nums;
 	}

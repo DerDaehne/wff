@@ -72,8 +72,8 @@ func climbMilestone(f RideFacts) (Statement, bool) {
 			int(gain-*prior+0.5)),
 		Metric: fmt.Sprintf("%d Höhenmeter · bisher %d", int(gain+0.5), int(*prior+0.5)),
 		Metrics: []Stat{
-			{Value: fmt.Sprintf("%d", int(gain+0.5)), Unit: "Höhenmeter", Label: "Neuer Rekord"},
-			{Value: fmt.Sprintf("%d", int(*prior+0.5)), Unit: "Höhenmeter", Label: "Bisher"},
+			{Value: fmt.Sprintf("%d", int(gain+0.5)), Unit: "hm", Label: "Neuer Rekord"},
+			{Value: fmt.Sprintf("%d", int(*prior+0.5)), Unit: "hm", Label: "Bisher"},
 		},
 		Kind: "milestone",
 	}, true

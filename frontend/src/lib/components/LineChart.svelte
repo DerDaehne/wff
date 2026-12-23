@@ -336,10 +336,9 @@
 		right: 0;
 		display: grid;
 		padding: var(--rk-space-xs) var(--rk-space-s);
-		border-radius: var(--rk-radius-s);
 		background: var(--rk-text-primary);
 		color: var(--rk-bg);
-		font-size: var(--rk-font-size-xs);
+		font-size: var(--rk-font-size-small);
 		font-variant-numeric: tabular-nums;
 		pointer-events: none;
 	}

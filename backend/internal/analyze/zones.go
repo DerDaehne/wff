@@ -131,7 +131,7 @@ func RideZones(seconds []int) (ZoneDistribution, bool) {
 						"Durchschnittspuls verrät davon nichts, die Aufteilung schon.",
 					int(easy*100+0.5), int(grey*100+0.5), int(hard*100+0.5)),
 				Metric:  fmt.Sprintf("%s Puls aufgezeichnet", duration(d.TotalSeconds)),
-				Metrics: []Stat{{Value: duration(d.TotalSeconds), Label: "Puls aufgezeichnet"}},
+				Metrics: []Stat{durationStat(d.TotalSeconds, "Puls aufgezeichnet")},
 				Kind:    "zones",
 			}},
 		}, true
@@ -143,8 +143,8 @@ func RideZones(seconds []int) (ZoneDistribution, bool) {
 		Metric: fmt.Sprintf("%s davon · %s Puls aufgezeichnet",
 			duration(top.Seconds), duration(d.TotalSeconds)),
 		Metrics: []Stat{
-			{Value: duration(top.Seconds), Label: top.Name},
-			{Value: duration(d.TotalSeconds), Label: "Insgesamt aufgezeichnet"},
+			durationStat(top.Seconds, top.Name),
+			durationStat(d.TotalSeconds, "Insgesamt aufgezeichnet"),
 		},
 		Kind: "zones",
 	}}

@@ -1,7 +1,7 @@
 // Vendors Rekta Design; not an npm dependency, which would change the Nix fixed-output hash on every bump.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const OUT = new URL('../src/lib/rekta/', import.meta.url).pathname;
@@ -72,13 +72,15 @@ function provenanceHeader(name, body, { commit, tag }) {
 		` * SHA-256 of everything below this header: ${sha256(body)}`,
 		' * License: MIT (code, tokens, CSS, JS), see LICENSE and NOTICE in the source repository;',
 		' * some token values derive from the Porsche Design System (Apache-2.0, values only).',
-		' * Barlow: SIL Open Font License 1.1, see fonts/OFL.txt.',
+		' * Figtree: SIL Open Font License 1.1, see fonts/OFL.txt.',
 		' */',
 		''
 	].join('\n');
 }
 
 function copyFonts(repo) {
+	// Emptied first: a typeface Rekta has left must not stay in the app's precache.
+	rmSync(join(OUT, 'fonts'), { recursive: true, force: true });
 	mkdirSync(join(OUT, 'fonts'), { recursive: true });
 	for (const font of readdirSync(join(repo, 'dist', 'fonts'))) {
 		copyFileSync(join(repo, 'dist', 'fonts', font), join(OUT, 'fonts', font));

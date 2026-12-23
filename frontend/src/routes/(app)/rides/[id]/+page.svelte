@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tileSpan } from '$lib/tilefit';
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -526,7 +527,7 @@
 				</div>
 			{/if}
 			{#each gridStats as stat, i (stat.label)}
-				<div class="rk-tile" style="--rk-i: {i + 2}">
+				<div class="rk-tile" class:rk-w2={tileSpan([stat]) !== 'one'} style="--rk-i: {i + 2}">
 					<span class="rk-stat">
 						<b
 							>{stat.value}{#if stat.unit}<small>{stat.unit}</small>{/if}</b

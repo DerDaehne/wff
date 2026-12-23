@@ -142,7 +142,6 @@
 
 	.entry {
 		padding-block: var(--rk-space-m);
-		border-top: 1px solid var(--rk-text-contrast-low);
 	}
 
 	dt {
@@ -150,7 +149,7 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: var(--rk-space-s);
-		font-size: var(--rk-font-size-m);
+		font-size: var(--rk-font-size-sub);
 	}
 
 	dd {

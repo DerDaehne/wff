@@ -32,6 +32,13 @@
 	}
 </script>
 
+{#snippet figure(value: string)}
+	{@const [number, unit] = value.split(' ')}
+	<b
+		>{number}{#if unit}<small>{unit}</small>{/if}</b
+	>
+{/snippet}
+
 <!-- For someone without an account: the day as title, its figures as Rekta tiles, no card. -->
 <main class="rk-place share">
 	{#if viewState === 'loading'}
@@ -45,12 +52,12 @@
 		<div class="rk-tiles">
 			<div class="rk-tile" style="--rk-i: 0">
 				<span class="rk-stat"
-					><b>{formatDistance(summary.distance_meters)}</b><span>Distanz</span></span
+					>{@render figure(formatDistance(summary.distance_meters))}<span>Distanz</span></span
 				>
 			</div>
 			<div class="rk-tile" style="--rk-i: 1">
 				<span class="rk-stat"
-					><b>{formatDuration(summary.moving_seconds)}</b><span>Dauer</span></span
+					>{@render figure(formatDuration(summary.moving_seconds))}<span>Dauer</span></span
 				>
 			</div>
 			{#if summary.elevation_gain_meters}

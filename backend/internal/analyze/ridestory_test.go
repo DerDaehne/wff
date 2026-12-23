@@ -236,7 +236,7 @@ func TestClimbStatementMetricsIncludeDistanceGradeAndDuration(t *testing.T) {
 		{Value: "6,4", Unit: "%", Label: "Steigung"},
 		{Value: "15", Unit: "min", Label: "Dauer"},
 		{Value: "720", Unit: "hm/h", Label: "Kletterrate"},
-		{Value: "180", Unit: "Höhenmeter"},
+		{Value: "180", Unit: "hm", Label: "Höhenmeter"},
 	}
 	if len(stmt.Metrics) != len(want) {
 		t.Fatalf("climb.Metrics = %+v, want %d entries", stmt.Metrics, len(want))

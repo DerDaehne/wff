@@ -28,6 +28,7 @@
 	import Sheet from './Sheet.svelte';
 	import LineChart from './LineChart.svelte';
 	import { grid } from '$lib/rekta/rekta.js';
+	import { tileSpan } from '$lib/tilefit';
 
 	// A kind's sheet chart from history already on the page; keyed by kind, since a sheet shows one kind's items.
 	interface SparkContext {
@@ -89,9 +90,10 @@
 		hint_history: { status: 'warning', word: 'fehlt' }
 	};
 
-	// Two figures or a sentence need two columns, one figure fits one.
-	function wide(group: (typeof groups)[number]): boolean {
-		return metricsOf(group).length !== 1;
+	// A sentence needs two columns; figures say themselves how much they need.
+	function spanOf(group: (typeof groups)[number]) {
+		const metrics = metricsOf(group);
+		return metrics.length > 0 ? tileSpan(metrics) : 'wide';
 	}
 
 	let activeGroup: (typeof groups)[number] | null = $state(null);
@@ -114,10 +116,12 @@
 		{#each groups.filter((g) => !own.includes(g.kind)) as group, i (i)}
 			{@const status = statusOf[group.kind]}
 			{@const metrics = metricsOf(group)}
+			{@const span = spanOf(group)}
 			<button
 				type="button"
 				class="rk-tile"
-				class:rk-w2={wide(group)}
+				class:rk-w2={span !== 'one'}
+				class:tall={span === 'tall'}
 				data-status={status?.status}
 				style="--rk-i: {i}"
 				onclick={() => (activeGroup = group)}
@@ -151,7 +155,7 @@
 		{#if metrics.length > 0}
 			<div class="rk-tiles detail-stats">
 				{#each metrics as m, i (i)}
-					<div class="rk-tile" style="--rk-i: {i}">
+					<div class="rk-tile" class:rk-w2={tileSpan([m]) !== 'one'} style="--rk-i: {i}">
 						<span class="rk-stat">
 							<b
 								>{m.value}{#if m.unit}<small>{m.unit}</small>{/if}</b
@@ -200,6 +204,13 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--rk-space-s) var(--rk-space-l);
+	}
+
+	/* Two rows only where Rekta fixes a row's height; on a phone the row grows by itself. */
+	@media (min-width: 760px) and (min-height: 481px) {
+		.tall {
+			grid-row: span 2;
+		}
 	}
 
 	.detail-stats {
