@@ -41,6 +41,8 @@ func TestRideListNamesEachRideLikeItsOwnPage(t *testing.T) {
 	srv := startTestServer(t, noWeatherYet)
 	rider := seedRiderWithHistory(t, srv, "title-rider")
 	execSQL(t, srv, `UPDATE activities SET intensity_factor = NULL, elevation_gain_meters = 400 WHERE id = $1`, rider.rides["summary-only"])
+	execSQL(t, srv, `UPDATE activities SET indoor = true, distance_meters = NULL WHERE id = $1`, rider.rides["history-1"])
+	execSQL(t, srv, `UPDATE samples SET heart_rate = 171 WHERE activity_id = $1 AND extract(minute FROM time)::int % 2 = 0`, rider.rides["long-ride"])
 	var list []struct {
 		ID    int64
 		Title string
@@ -56,8 +58,10 @@ func TestRideListNamesEachRideLikeItsOwnPage(t *testing.T) {
 		}
 		names[ride.Title] = true
 	}
-	if len(names) < 2 {
-		t.Errorf("the seeded rides all have one name %v, so this test compares too little", names)
+	for _, want := range []string{"Intervallfahrt", "Trainer-Einheit", "Ausfahrt"} {
+		if !names[want] {
+			t.Errorf("no seeded ride is named %q, only %v", want, names)
+		}
 	}
 }
 

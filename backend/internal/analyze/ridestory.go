@@ -505,10 +505,14 @@ func loadStatement(f RideFacts) (Statement, bool) {
 	default:
 		text = "Sehr große Belastung — so etwas braucht mehrere Tage Erholung."
 	}
+	label := "Belastung (TSS)"
+	if f.LoadAssumed {
+		label = "Belastung (geschätzt)"
+	}
 	return Statement{
 		Text:    text,
-		Metric:  fmt.Sprintf("Belastung (TSS) %d", int(*f.TSS+0.5)),
-		Metrics: []Stat{{Value: fmt.Sprintf("%d", int(*f.TSS+0.5)), Label: "Belastung (TSS)"}},
+		Metric:  fmt.Sprintf("%s %d", label, int(*f.TSS+0.5)),
+		Metrics: []Stat{{Value: fmt.Sprintf("%d", int(*f.TSS+0.5)), Label: label}},
 		Kind:    "load",
 	}, true
 }
@@ -645,7 +649,7 @@ func terrainContextStatement(f RideFacts) (Statement, bool) {
 		Text: "Die Strecke war hügelig. Bergauf steigt die Anstrengung stark an, " +
 			"auch wenn die Durchschnittsgeschwindigkeit dadurch niedriger aussieht.",
 		Metric:  fmt.Sprintf("%d Höhenmeter", int(gain+0.5)),
-		Metrics: []Stat{{Value: fmt.Sprintf("%d", int(gain+0.5)), Unit: "hm", Label: "Höhenmeter"}},
+		Metrics: []Stat{{Value: fmt.Sprintf("%d", int(gain+0.5)), Unit: "hm", Label: "Anstieg"}},
 		Kind:    "context",
 	}, true
 }
@@ -759,7 +763,7 @@ func terrainStatement(c CourseStats, metersPerKm float64) Statement {
 		Metric: fmt.Sprintf("%d Höhenmeter · %d hm pro km",
 			int(c.ElevationGainMeters+0.5), int(metersPerKm+0.5)),
 		Metrics: []Stat{
-			{Value: fmt.Sprintf("%d", int(c.ElevationGainMeters+0.5)), Unit: "hm", Label: "Höhenmeter"},
+			{Value: fmt.Sprintf("%d", int(c.ElevationGainMeters+0.5)), Unit: "hm", Label: "Anstieg"},
 			{Value: fmt.Sprintf("%d", int(metersPerKm+0.5)), Unit: "hm/km"},
 		},
 		Kind: "context",

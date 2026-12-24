@@ -52,6 +52,15 @@
 				if (emptied) stopComparing();
 			}
 		});
+		// Rekta's range and select-all keys would pick more than two.
+		const picksMany = (e: KeyboardEvent) =>
+			(e.shiftKey && /^(Arrow|Home|End)/.test(e.key)) ||
+			((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a');
+		const refuseMany = (e: KeyboardEvent) => {
+			if (!picksMany(e)) return;
+			e.preventDefault();
+			e.stopPropagation();
+		};
 		const pick = (e: Event) => {
 			const row = (e.target as Element).closest<HTMLElement>('[data-ride]');
 			if (!row || (e instanceof KeyboardEvent && e.key !== ' ' && e.key !== 'Enter')) return;
@@ -62,6 +71,7 @@
 			if (oldest) selection.toggle(oldest);
 			row.focus({ preventScroll: true });
 		};
+		list.addEventListener('keydown', refuseMany, true);
 		list.addEventListener('click', pick, true);
 		list.addEventListener('keydown', pick, true);
 		return selection.destroy;
@@ -212,7 +222,7 @@
 	{#key comparing}
 		<ul class="rk-rows" aria-label="Fahrten" {@attach comparing && pickTwo}>
 			{#each monthGroups as group (group.key)}
-				<li class="month" role={comparing ? 'presentation' : undefined}>
+				<li class="month" aria-hidden={comparing || undefined}>
 					<h2 class="rk-kicker">{group.label}</h2>
 				</li>
 				{#each group.rides as ride (ride.id)}

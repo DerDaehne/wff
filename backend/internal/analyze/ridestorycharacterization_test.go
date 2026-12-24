@@ -133,12 +133,12 @@ const rideStoryEveryFactGolden = `{
     },
     {
       "text": "Ein solider Trainingsreiz, den du über Nacht wegsteckst.",
-      "metric": "Belastung (TSS) 95",
+      "metric": "Belastung (geschätzt) 95",
       "metrics": [
         {
           "value": "95",
           "unit": "",
-          "label": "Belastung (TSS)"
+          "label": "Belastung (geschätzt)"
         }
       ],
       "kind": "load"
@@ -167,7 +167,7 @@ const rideStoryEveryFactGolden = `{
         {
           "value": "3,4",
           "unit": "%",
-          "label": "Abfall in der 2. Hälfte"
+          "label": "Abfall 2. Hälfte"
         }
       ],
       "kind": "endurance"
@@ -220,7 +220,7 @@ const rideStoryEveryFactGolden = `{
         {
           "value": "640",
           "unit": "hm",
-          "label": "Höhenmeter"
+          "label": "Anstieg"
         }
       ],
       "kind": "context"
@@ -520,7 +520,7 @@ const rideStoryCourseGolden = `{
         {
           "value": "420",
           "unit": "hm",
-          "label": "Höhenmeter"
+          "label": "Anstieg"
         },
         {
           "value": "14",

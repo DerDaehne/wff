@@ -101,7 +101,9 @@
 			nav.type === 'popstate'
 				? (nav.delta ?? 0) < 0
 				: order(from) >= 0 && order(to) >= 0 && order(to) < order(from);
-		const active = document.activeElement;
+		// Safari does not focus a tapped link, so the click itself says which one it was.
+		const active =
+			nav.type === 'link' ? (nav.event.target as Element).closest('a') : document.activeElement;
 		const pressed = active instanceof HTMLElement && el.contains(active) ? active : null;
 		// The name you pressed travels into the title of the place it opens.
 		const name = pressed?.querySelector('[data-rk-carry]') ?? null;

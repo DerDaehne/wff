@@ -1,6 +1,7 @@
 package analyze
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -146,5 +147,35 @@ func TestTrainerRideTilesLeadWithTimeAndMarkAnAssumedLoad(t *testing.T) {
 	}
 	if !story.Indoor || !estimate {
 		t.Errorf("story indoor %v, estimate statement %v; want both", story.Indoor, estimate)
+	}
+}
+
+// The ride page leaves out a plain figure a statement already shows; it knows them by value, unit and label.
+func TestStatementsNameAFigureLikeTheDetailTiles(t *testing.T) {
+	f := fullRide()
+	f.IntensityFactor, f.LoadAssumed = f64(0.65), true
+	f.Endurance = &Efficiency{Factor: 0.18, DecouplingPct: 7.7}
+	hilly := f
+	hilly.Course = &CourseStats{ElevationGainMeters: 620, HasTerrain: true, ClimbDistanceShare: 0.3}
+
+	for name, facts := range map[string]RideFacts{"without a GPS track": f, "with a GPS track": hilly} {
+		t.Run(name, func(t *testing.T) { assertTilesAndStatementsAgree(t, RideStory(facts)) })
+	}
+}
+
+func assertTilesAndStatementsAgree(t *testing.T, story Story) {
+	t.Helper()
+	var told []Stat
+	for _, s := range story.Statements {
+		told = append(told, s.Metrics...)
+	}
+	for _, want := range []Stat{
+		{Value: "620", Unit: "hm", Label: "Anstieg"},
+		{Value: "7,7", Unit: "%", Label: "Abfall 2. Hälfte"},
+		{Value: "101", Label: "Belastung (geschätzt)"},
+	} {
+		if !slices.Contains(told, want) || !slices.Contains(story.DetailStats, want) {
+			t.Errorf("%+v is not in both statements %+v and tiles %+v", want, told, story.DetailStats)
+		}
 	}
 }
