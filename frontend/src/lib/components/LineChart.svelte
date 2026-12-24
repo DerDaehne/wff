@@ -22,6 +22,7 @@
 
 <script lang="ts">
 	// Rekta's data rules: ink and grey, never a series palette.
+	import Fold from './Fold.svelte';
 	import LineChart from './LineChart.svelte';
 	import { sparkTo } from '#lib/rekta/rekta.js';
 
@@ -178,10 +179,8 @@
 		hoverIndex = next;
 	}
 
-	// At most ~60 table rows (a ride has a sample a second), built only while open.
-	let tableOpen = $state(false);
+	// At most ~60 table rows (a ride has a sample a second).
 	let tableRows = $derived.by(() => {
-		if (!tableOpen) return [];
 		const step = Math.max(1, Math.ceil(xValues.length / 60));
 		return xValues
 			.map((x, i) => ({ x, i }))
@@ -304,29 +303,26 @@
 			<p class="rk-sr" role="status">
 				{hoverIndex !== null ? `${xFormat(xValues[hoverIndex])}: ${valuesAt(hoverIndex)}` : ''}
 			</p>
-			<details class="rk-chart-table" bind:open={tableOpen}>
-				<summary>Zahlen zeigen</summary>
-				{#if tableOpen}
-					<table class="rk-table">
-						<thead>
+			<Fold label="Zahlen zeigen">
+				<table class="rk-table">
+					<thead>
+						<tr>
+							<th scope="col"></th>
+							{#each series as s (s.name)}<th scope="col">{s.name}</th>{/each}
+						</tr>
+					</thead>
+					<tbody>
+						{#each tableRows as row (row.i)}
 							<tr>
-								<th scope="col"></th>
-								{#each series as s (s.name)}<th scope="col">{s.name}</th>{/each}
+								<th scope="row">{xFormat(row.x)}</th>
+								{#each series as s (s.name)}
+									<td>{s.values[row.i] === null ? '–' : yFormat(s.values[row.i]!)}</td>
+								{/each}
 							</tr>
-						</thead>
-						<tbody>
-							{#each tableRows as row (row.i)}
-								<tr>
-									<th scope="row">{xFormat(row.x)}</th>
-									{#each series as s (s.name)}
-										<td>{s.values[row.i] === null ? '–' : yFormat(s.values[row.i]!)}</td>
-									{/each}
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				{/if}
-			</details>
+						{/each}
+					</tbody>
+				</table>
+			</Fold>
 		{/if}
 	</div>
 {/if}

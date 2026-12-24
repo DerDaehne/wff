@@ -2,6 +2,7 @@
 	import { fromAction } from 'svelte/attachments';
 	import { confirm, drop } from '#lib/rekta/rekta.js';
 	import { toast } from '#lib/toast.ts';
+	import Fold from '#lib/components/Fold.svelte';
 	import { keepFocus } from '#lib/focus.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -36,6 +37,7 @@
 	// Fetched only when the section opens: most uploads are a drag-and-drop and never need it.
 	async function loadTokens() {
 		if (tokensLoaded) return;
+		tokenError = '';
 		try {
 			tokens = await listDeviceTokens();
 			tokensLoaded = true;
@@ -169,116 +171,119 @@
 	</p>
 {/if}
 
-<details class="phone" ontoggle={loadTokens}>
-	<summary class="rk-group">Direkt vom Handy hochladen</summary>
-	<p class="rk-facts">ohne Umweg über den Rechner</p>
+<div class="phone">
+	<Fold label="Direkt vom Handy hochladen" heading onOpen={loadTokens}>
+		<p class="rk-facts">ohne Umweg über den Rechner</p>
 
-	<h2 class="rk-kicker">Android</h2>
-	<p>
-		Nichts einzurichten. Öffne die Fahrt in SIGMA RIDE, geh auf <b>Teilen</b> und wähle
-		<b>WFF</b> aus der Liste. Die Fahrt landet direkt hier — vorausgesetzt, du hast WFF über
-		<em>„Zum Startbildschirm hinzufügen"</em> installiert.
-	</p>
-
-	<h2 class="rk-kicker">iPhone</h2>
-	<p>
-		Apple lässt Web-Apps nicht in die Teilen-Liste. Der Umweg ist ein <b>Kurzbefehl</b> — einmal angelegt,
-		taucht er beim Teilen genauso auf. Dafür braucht er einen eigenen Schlüssel, weil er sich nicht per
-		Face ID anmelden kann.
-	</p>
-
-	<h3 class="rk-kicker">1. Schlüssel anlegen</h3>
-	{#if tokenError}
-		<p class="rk-empty" data-status="error" role="alert">{tokenError}</p>
-	{/if}
-	<div class="add">
-		<div class="rk-field">
-			<label class="rk-label" for="token-name">Name des Geräts</label>
-			<input id="token-name" class="rk-input" bind:value={newTokenName} maxlength="60" />
-		</div>
-		<button class="rk-btn" type="button" onclick={addToken}>Schlüssel erzeugen</button>
-	</div>
-
-	{#if freshToken}
-		<div class="rk-field fresh">
-			<label class="rk-label" for="fresh-token">Jetzt kopieren</label>
-			<input
-				id="fresh-token"
-				class="rk-input"
-				readonly
-				value={freshToken}
-				onclick={(e) => e.currentTarget.select()}
-			/>
-			<p class="rk-hint">Danach zeigt ihn dir niemand mehr — auch die App nicht.</p>
-		</div>
-		<p class="rk-actions">
-			<button class="rk-btn rk-btn--primary" type="button" onclick={copyToken}>
-				Schlüssel kopieren
-			</button>
+		<h3 class="rk-kicker">Android</h3>
+		<p>
+			Nichts einzurichten. Öffne die Fahrt in SIGMA RIDE, geh auf <b>Teilen</b> und wähle
+			<b>WFF</b> aus der Liste. Die Fahrt landet direkt hier — vorausgesetzt, du hast WFF über
+			<em>„Zum Startbildschirm hinzufügen"</em> installiert.
 		</p>
-	{/if}
 
-	{#if tokens.length > 0}
-		<ul class="rk-rows tokens">
-			{#each tokens as token (token.id)}
-				<li>
-					<div>
-						<b>{token.name}</b>
-						<p class="rk-meta">
-							angelegt am {tokenDate(token.created_at)} ·
-							{token.last_used_at
-								? `zuletzt benutzt am ${tokenDate(token.last_used_at)}`
-								: 'noch nie benutzt'}
-						</p>
-					</div>
-					<button
-						class="rk-btn"
-						data-status="error"
-						type="button"
-						onclick={(e) => revoke(token, e.currentTarget)}
-					>
-						löschen
-					</button>
-				</li>
-			{/each}
-		</ul>
-	{/if}
+		<h3 class="rk-kicker">iPhone</h3>
+		<p>
+			Apple lässt Web-Apps nicht in die Teilen-Liste. Der Umweg ist ein <b>Kurzbefehl</b> — einmal angelegt,
+			taucht er beim Teilen genauso auf. Dafür braucht er einen eigenen Schlüssel, weil er sich nicht
+			per Face ID anmelden kann.
+		</p>
 
-	<h3 class="rk-kicker">2. Kurzbefehl bauen</h3>
-	<ol class="recipe">
-		<li>App <b>Kurzbefehle</b> öffnen, oben rechts auf <b>+</b>.</li>
-		<li><b>Aktion hinzufügen</b> → nach <em>„Inhalte von URL abrufen"</em> suchen und antippen.</li>
-		<li>Auf <b>URL</b> tippen und eintragen: <code>{page.url.origin}/api/activities</code></li>
-		<li>
-			Auf <em>„Weitere anzeigen"</em> tippen und <b>Methode</b> auf <code>POST</code> stellen.
-		</li>
-		<li>
-			Bei <b>Header</b> ein Feld hinzufügen: Schlüssel <code>Authorization</code>, Wert
-			<code>Bearer</code> + Leerzeichen + dein Schlüssel von oben.
-		</li>
-		<li>
-			Bei <b>Anfragetext</b> die Art <b>Formular</b> wählen, ein Feld hinzufügen, dessen Typ auf
-			<b>Datei</b> stellen, Schlüssel <code>file</code>, Wert <em>„Kurzbefehlseingabe"</em>.
-		</li>
-		<li>
-			Oben auf den Namen tippen → <em>„Details"</em> → <b>„Bei Teilen-Sheet anzeigen"</b>
-			einschalten, Eingabetyp <b>Dateien</b>.
-		</li>
-		<li>Kurzbefehl benennen, z. B. <em>„An WFF senden"</em>, und sichern.</li>
-	</ol>
+		<h4 class="rk-kicker">1. Schlüssel anlegen</h4>
+		{#if tokenError}
+			<p class="rk-empty" data-status="error" role="alert">{tokenError}</p>
+		{/if}
+		<div class="add">
+			<div class="rk-field">
+				<label class="rk-label" for="token-name">Name des Geräts</label>
+				<input id="token-name" class="rk-input" bind:value={newTokenName} maxlength="60" />
+			</div>
+			<button class="rk-btn" type="button" onclick={addToken}>Schlüssel erzeugen</button>
+		</div>
 
-	<h3 class="rk-kicker">3. Benutzen</h3>
-	<p>
-		Fahrt in SIGMA RIDE öffnen → <b>Exportieren/Teilen</b> → <code>.fit</code> → in der Liste
-		<em>„An WFF senden"</em>. Danach steht sie unter „Fahrten".
-	</p>
+		{#if freshToken}
+			<div class="rk-field fresh">
+				<label class="rk-label" for="fresh-token">Jetzt kopieren</label>
+				<input
+					id="fresh-token"
+					class="rk-input"
+					readonly
+					value={freshToken}
+					onclick={(e) => e.currentTarget.select()}
+				/>
+				<p class="rk-hint">Danach zeigt ihn dir niemand mehr — auch die App nicht.</p>
+			</div>
+			<p class="rk-actions">
+				<button class="rk-btn rk-btn--primary" type="button" onclick={copyToken}>
+					Schlüssel kopieren
+				</button>
+			</p>
+		{/if}
 
-	<p class="rk-facts">
-		Der Schlüssel darf nur eines: Fahrten hochladen. Er kommt an keine Fahrt, keine Auswertung und
-		kein Profil heran und kann sich auch nicht selbst verlängern. Geht das Handy verloren, löschst
-		du ihn hier — ab dem Moment nimmt die App von diesem Gerät nichts mehr an.
-	</p>
-</details>
+		{#if tokens.length > 0}
+			<ul class="rk-rows tokens">
+				{#each tokens as token (token.id)}
+					<li>
+						<div>
+							<b>{token.name}</b>
+							<p class="rk-meta">
+								angelegt am {tokenDate(token.created_at)} ·
+								{token.last_used_at
+									? `zuletzt benutzt am ${tokenDate(token.last_used_at)}`
+									: 'noch nie benutzt'}
+							</p>
+						</div>
+						<button
+							class="rk-btn"
+							data-status="error"
+							type="button"
+							onclick={(e) => revoke(token, e.currentTarget)}
+						>
+							löschen
+						</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
+		<h4 class="rk-kicker">2. Kurzbefehl bauen</h4>
+		<ol class="recipe">
+			<li>App <b>Kurzbefehle</b> öffnen, oben rechts auf <b>+</b>.</li>
+			<li>
+				<b>Aktion hinzufügen</b> → nach <em>„Inhalte von URL abrufen"</em> suchen und antippen.
+			</li>
+			<li>Auf <b>URL</b> tippen und eintragen: <code>{page.url.origin}/api/activities</code></li>
+			<li>
+				Auf <em>„Weitere anzeigen"</em> tippen und <b>Methode</b> auf <code>POST</code> stellen.
+			</li>
+			<li>
+				Bei <b>Header</b> ein Feld hinzufügen: Schlüssel <code>Authorization</code>, Wert
+				<code>Bearer</code> + Leerzeichen + dein Schlüssel von oben.
+			</li>
+			<li>
+				Bei <b>Anfragetext</b> die Art <b>Formular</b> wählen, ein Feld hinzufügen, dessen Typ auf
+				<b>Datei</b> stellen, Schlüssel <code>file</code>, Wert <em>„Kurzbefehlseingabe"</em>.
+			</li>
+			<li>
+				Oben auf den Namen tippen → <em>„Details"</em> → <b>„Bei Teilen-Sheet anzeigen"</b>
+				einschalten, Eingabetyp <b>Dateien</b>.
+			</li>
+			<li>Kurzbefehl benennen, z. B. <em>„An WFF senden"</em>, und sichern.</li>
+		</ol>
+
+		<h4 class="rk-kicker">3. Benutzen</h4>
+		<p>
+			Fahrt in SIGMA RIDE öffnen → <b>Exportieren/Teilen</b> → <code>.fit</code> → in der Liste
+			<em>„An WFF senden"</em>. Danach steht sie unter „Fahrten".
+		</p>
+
+		<p class="rk-facts">
+			Der Schlüssel darf nur eines: Fahrten hochladen. Er kommt an keine Fahrt, keine Auswertung und
+			kein Profil heran und kann sich auch nicht selbst verlängern. Geht das Handy verloren, löschst
+			du ihn hier — ab dem Moment nimmt die App von diesem Gerät nichts mehr an.
+		</p>
+	</Fold>
+</div>
 
 <style>
 	h1 {
@@ -309,15 +314,11 @@
 		margin-top: var(--rk-space-xl);
 	}
 
-	.phone summary {
-		cursor: pointer;
-	}
-
 	.phone :is(p, ol, ul, .add, .fresh) {
 		margin-top: var(--rk-space-s);
 	}
 
-	.phone :is(h2, h3) {
+	.phone :is(h3, h4) {
 		margin-top: var(--rk-space-l);
 	}
 
