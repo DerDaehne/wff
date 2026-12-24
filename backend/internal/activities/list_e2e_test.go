@@ -2,6 +2,7 @@ package activities_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
@@ -34,6 +35,37 @@ func TestRideListShowsZonesSharingAndBikePerRide(t *testing.T) {
 		execSQL(t, srv, `UPDATE users SET lthr_bpm = 150 WHERE username = $1`, rider.username)
 		listAsGolden(t, "testdata/list-configured-threshold.json")
 	})
+}
+
+func TestRideListNamesEachRideLikeItsOwnPage(t *testing.T) {
+	srv := startTestServer(t, noWeatherYet)
+	rider := seedRiderWithHistory(t, srv, "title-rider")
+	execSQL(t, srv, `UPDATE activities SET intensity_factor = NULL, elevation_gain_meters = 400 WHERE id = $1`, rider.rides["summary-only"])
+	var list []struct {
+		ID    int64
+		Title string
+	}
+	decodeJSON(t, getBody(t, rider.client, srv.url+"/api/activities", http.StatusOK), &list)
+
+	names := map[string]bool{}
+	for _, ride := range list {
+		var story struct{ Title string }
+		decodeJSON(t, getBody(t, rider.client, fmt.Sprintf("%s/api/activities/%d/story", srv.url, ride.ID), http.StatusOK), &story)
+		if ride.Title == "" || ride.Title != story.Title {
+			t.Errorf("ride %d is %q in the list and %q on its page", ride.ID, ride.Title, story.Title)
+		}
+		names[ride.Title] = true
+	}
+	if len(names) < 2 {
+		t.Errorf("the seeded rides all have one name %v, so this test compares too little", names)
+	}
+}
+
+func decodeJSON(t *testing.T, body string, into any) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(body), into); err != nil {
+		t.Fatalf("decode %q: %v", body, err)
+	}
 }
 
 func TestSamplesCarryEveryRecordedFieldAndAreNeverNull(t *testing.T) {

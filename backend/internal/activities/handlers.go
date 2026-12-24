@@ -280,7 +280,9 @@ func (h *Handlers) windBuckets(ctx context.Context, activityID int64) ([]analyze
 }
 
 type activitySummary struct {
-	ID                  int64     `json:"id"`
+	ID int64 `json:"id"`
+	// Title is the name the ride has on its own page.
+	Title               string    `json:"title"`
 	StartedAt           time.Time `json:"started_at"`
 	Sport               string    `json:"sport"`
 	ElapsedSeconds      int       `json:"elapsed_seconds"`
@@ -296,6 +298,20 @@ type activitySummary struct {
 	Zones *analyze.ZoneShares `json:"zones,omitempty"`
 	// BikeID is nil for rides uploaded without an active bike; the bulk assignment backfills exactly these.
 	BikeID *int64 `json:"bike_id"`
+
+	intensityFactor, normalizedPower, elevationGainMeters *float64
+}
+
+// title needs Zones filled in: they tell an interval ride from a steady one.
+func (a activitySummary) title() string {
+	facts := analyze.RideFacts{
+		DistanceMeters: a.DistanceMeters, ElevationGainMeters: a.elevationGainMeters,
+		IntensityFactor: a.intensityFactor, FromPower: a.normalizedPower != nil, Indoor: a.Indoor,
+	}
+	if a.Zones != nil {
+		facts.Zones = a.Zones.Distribution()
+	}
+	return analyze.RideTitle(facts)
 }
 
 func (h *Handlers) list(w http.ResponseWriter, r *http.Request) {
@@ -311,6 +327,10 @@ func (h *Handlers) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	for i := range activities {
+		activities[i].Title = activities[i].title()
+	}
+
 	writeActivitiesJSON(w, activities)
 }
 
@@ -319,7 +339,7 @@ func (h *Handlers) activitySummaries(ctx context.Context, userID int64) ([]activ
 		`SELECT id, started_at, sport, elapsed_seconds, moving_seconds, distance_meters, training_stress_score,
 		        avg_power_watts, avg_heart_rate, indoor,
 		        EXISTS (SELECT 1 FROM ride_shares s WHERE s.activity_id = a.id AND s.revoked_at IS NULL),
-		        bike_id
+		        bike_id, intensity_factor, normalized_power_watts, elevation_gain_meters
 		 FROM activities a WHERE user_id = $1 ORDER BY started_at DESC`,
 		userID,
 	)
@@ -334,6 +354,7 @@ func (h *Handlers) activitySummaries(ctx context.Context, userID int64) ([]activ
 		if err := rows.Scan(
 			&a.ID, &a.StartedAt, &a.Sport, &a.ElapsedSeconds, &a.MovingSeconds, &a.DistanceMeters, &a.TrainingStressScore,
 			&a.AvgPowerWatts, &a.AvgHeartRate, &a.Indoor, &a.IsShared, &a.BikeID,
+			&a.intensityFactor, &a.normalizedPower, &a.elevationGainMeters,
 		); err != nil {
 			return nil, err
 		}

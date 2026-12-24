@@ -99,11 +99,19 @@ func TestDetailStatsShowEveryAvailableFigureInAFixedOrder(t *testing.T) {
 	f := fullRide()
 	f.AvgHeartRate = f64(142)
 	f.IntensityFactor = f64(0.74)
-	f.Course = &CourseStats{DistanceMeters: 42300, HeadwindShare: 0.41}
+	f.Course = &CourseStats{DistanceMeters: 42300, HeadwindShare: 0.41, HasWind: true}
 	got := statLabels(detailStats(f))
 	want := []string{"Distanz", "Dauer", "⌀ Tempo", "⌀ Puls", "Belastung", "Anstieg", "Intensität (IF)", "Gegenwind"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("detailStats order %v, want %v", got, want)
+	}
+}
+
+func TestDetailStatsLeaveOutAWindNobodyMeasured(t *testing.T) {
+	f := fullRide()
+	f.Course = &CourseStats{DistanceMeters: 42300}
+	if got := strings.Join(statLabels(detailStats(f)), ","); strings.Contains(got, "Gegenwind") {
+		t.Errorf("a ride without wind data shows a headwind figure: %s", got)
 	}
 }
 
@@ -123,7 +131,7 @@ func TestTrainerRideTilesLeadWithTimeAndMarkAnAssumedLoad(t *testing.T) {
 	if got := strings.Join(statLabels(detailStats(f)), ","); got != "Dauer,⌀ Puls" {
 		t.Errorf("trainer ride tiles %q, want Dauer,⌀ Puls", got)
 	}
-	if got := rideTitle(f); got != "Trainer-Einheit" {
+	if got := RideTitle(f); got != "Trainer-Einheit" {
 		t.Errorf("trainer ride title %q, want Trainer-Einheit", got)
 	}
 	f.TSS, f.IntensityFactor, f.LoadAssumed = f64(55), f64(0.74), true

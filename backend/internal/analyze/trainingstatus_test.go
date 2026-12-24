@@ -26,15 +26,15 @@ func TestTrainingStatusTitlesAndExplainsTheFormBand(t *testing.T) {
 		tsb   float64
 		title string
 	}{
-		{20, "frisch und ausgeruht"},
-		{8, "gut erholt"},
-		{0, "normalen Bereich"},
-		{-20, "Belastungsphase"},
-		{-40, "deutlich ermüdet"},
+		{20, "ausgeruht"},
+		{8, "erholt"},
+		{0, "im Lot"},
+		{-20, "in Belastung"},
+		{-40, "müde"},
 	} {
 		status := TrainingStatus(days(30, 40, 40, tc.tsb))
-		if !strings.Contains(status.Title, tc.title) {
-			t.Errorf("TSB %.0f: title %q, want it to mention %q", tc.tsb, status.Title, tc.title)
+		if status.Title != tc.title {
+			t.Errorf("TSB %.0f: title %q, want %q", tc.tsb, status.Title, tc.title)
 		}
 		form := kinds(status)["form"]
 		if form == "" {

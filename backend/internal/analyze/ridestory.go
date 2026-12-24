@@ -156,7 +156,7 @@ func (f RideFacts) climbingMeters() float64 {
 // RideStory puts hints last: a rider wants to read what is known before what isn't.
 func RideStory(f RideFacts) Story {
 	story := Story{
-		Title:       rideTitle(f),
+		Title:       RideTitle(f),
 		Subtitle:    germanDate(f.StartedAt),
 		Stats:       headlineStats(f),
 		DetailStats: detailStats(f),
@@ -257,7 +257,9 @@ func sessionKind(f RideFacts) string {
 	return effortBands[effortBandFor(*f.IntensityFactor, f.FromPower)].session
 }
 
-func rideTitle(f RideFacts) string {
+// RideTitle ignores the GPS track: the ride list names rides without loading one, and a ride has one name everywhere.
+func RideTitle(f RideFacts) string {
+	f.Course = nil
 	// Without an intensity, a ride that went nowhere is a trainer session, not an outing.
 	if f.IntensityFactor == nil && f.Indoor {
 		return "Trainer-Einheit"
@@ -411,8 +413,8 @@ func detailDriftStat(f RideFacts) (Stat, bool) {
 }
 
 func detailHeadwindStat(f RideFacts) (Stat, bool) {
-	tracked := f.Course != nil && f.Course.DistanceMeters > 0
-	if !tracked {
+	// Unknown wind is not 0 % headwind: without a measurement there is no figure.
+	if f.Course == nil || !f.Course.HasWind {
 		return Stat{}, false
 	}
 	return Stat{

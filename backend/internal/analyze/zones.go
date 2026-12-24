@@ -295,6 +295,15 @@ type ZoneShares struct {
 	Assumed bool `json:"assumed,omitempty"`
 }
 
+// Distribution has the shares only; the seconds behind them are not in the list view.
+func (s ZoneShares) Distribution() *ZoneDistribution {
+	zones := make([]Zone, len(s.Zones))
+	for i, z := range s.Zones {
+		zones[i] = Zone{Key: z.Key, Share: z.Share}
+	}
+	return &ZoneDistribution{Zones: zones, Assumed: s.Assumed}
+}
+
 // ActivityZoneShares leaves out rides with too little pulse, like RideZones: no bar beats a wrong one.
 func ActivityZoneShares(ctx context.Context, pool *pgxpool.Pool, activityIDs []int64, lthrBpm *int, assumed bool) (map[int64]ZoneShares, error) {
 	if lthrBpm == nil || len(activityIDs) == 0 {

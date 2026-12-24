@@ -1,6 +1,7 @@
 [
   {
     "id": "later-ride",
+    "title": "Ausfahrt",
     "started_at": "2026-07-01T08:00:00Z",
     "sport": "cycling",
     "elapsed_seconds": 15000,
@@ -15,6 +16,7 @@
   },
   {
     "id": "summary-only",
+    "title": "Ausfahrt",
     "started_at": "2026-06-25T17:30:00Z",
     "sport": "cycling",
     "elapsed_seconds": 1800,
@@ -29,6 +31,7 @@
   },
   {
     "id": "no-power-meter",
+    "title": "Ausfahrt",
     "started_at": "2026-06-22T18:00:00Z",
     "sport": "cycling",
     "elapsed_seconds": 2000,
@@ -43,6 +46,7 @@
   },
   {
     "id": "long-ride",
+    "title": "Grundlagenfahrt",
     "started_at": "2026-06-20T08:00:00Z",
     "sport": "cycling",
     "elapsed_seconds": 3700,
@@ -57,6 +61,7 @@
   },
   {
     "id": "history-3",
+    "title": "Ausfahrt",
     "started_at": "2026-06-15T08:00:00Z",
     "sport": "cycling",
     "elapsed_seconds": 4000,
@@ -71,6 +76,7 @@
   },
   {
     "id": "history-2",
+    "title": "Ausfahrt",
     "started_at": "2026-06-08T08:00:00Z",
     "sport": "cycling",
     "elapsed_seconds": 3700,
@@ -85,6 +91,7 @@
   },
   {
     "id": "history-1",
+    "title": "Ausfahrt",
     "started_at": "2026-06-01T08:00:00Z",
     "sport": "cycling",
     "elapsed_seconds": 3100,

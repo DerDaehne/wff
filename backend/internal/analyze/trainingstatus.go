@@ -83,18 +83,19 @@ func bandProgressPercent(ctl, lower, upTo float64) int {
 	return int((ctl - lower) / (upTo - lower) * 100)
 }
 
+// formTitle is one or two words: the start page sets them larger than anything else.
 func formTitle(tsb float64) string {
 	switch {
 	case tsb > 15:
-		return "Du bist frisch und ausgeruht"
+		return "ausgeruht"
 	case tsb > 5:
-		return "Du bist gut erholt"
+		return "erholt"
 	case tsb > -10:
-		return "Du bist im normalen Bereich"
+		return "im Lot"
 	case tsb > -30:
-		return "Du steckst in einer Belastungsphase"
+		return "in Belastung"
 	default:
-		return "Du bist deutlich ermüdet"
+		return "müde"
 	}
 }
 
