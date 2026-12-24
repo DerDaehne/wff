@@ -23,6 +23,7 @@
 <script lang="ts">
 	// Rekta's data rules: ink and grey, never a series palette.
 	import LineChart from './LineChart.svelte';
+	import { sparkTo } from '#lib/rekta/rekta.js';
 
 	let {
 		xValues,
@@ -71,13 +72,18 @@
 		dataMin === dataMax ? dataMax + Math.max(Math.abs(dataMax) * 0.1, 0.5) : dataMax
 	);
 
+	// A tick on a whole number says so without ",0"; tenths are for reading a point.
+	function tickLabel(tick: number): string {
+		return yFormat(tick).replace(/,0+(?!\d)/, '');
+	}
+
 	let yTicks = $derived.by(() => {
 		if (allValues.length === 0) return [];
 		// A tick whose label repeats the previous one (the formatter rounds) says nothing new.
 		const deduped: number[] = [];
 		let last: string | null = null;
 		for (const tick of roundTicks(yMin, yMax)) {
-			const label = yFormat(tick);
+			const label = tickLabel(tick);
 			if (label === last) continue;
 			deduped.push(tick);
 			last = label;
@@ -88,7 +94,7 @@
 	// Gutter for the widest label at ~7.4px per glyph (Rekta's 13px), estimated: saves a DOM round-trip.
 	let padLeft = $derived.by(() => {
 		if (bare) return 1;
-		const widest = yTicks.reduce((max, tick) => Math.max(max, yFormat(tick).length), 0);
+		const widest = yTicks.reduce((max, tick) => Math.max(max, tickLabel(tick).length), 0);
 		return Math.max(narrow ? 36 : 40, Math.ceil(widest * 7.4) + 10);
 	});
 
@@ -120,6 +126,16 @@
 				.join(' ')
 		}))
 	);
+
+	// The same points in time measured differently: the line glides. New points in time draw a new line.
+	let timesKey = $derived(`${xValues.length} ${xValues[0]} ${xValues.at(-1)}`);
+	const drawnValues = new WeakMap<Element, (number | null)[]>();
+	function drawLine(el: SVGPolylineElement, line: (typeof lines)[number]) {
+		const before = drawnValues.get(el);
+		drawnValues.set(el, line.values);
+		if (before && before !== line.values) sparkTo(el, line.points);
+		else el.setAttribute('points', line.points);
+	}
 
 	let hoverIndex: number | null = $state(null);
 	let hoverX = $derived(hoverIndex !== null ? scaleX(xValues[hoverIndex]) : null);
@@ -222,7 +238,7 @@
 						{#each yTicks as tick (tick)}
 							<line x1={padLeft} x2={width - padRight} y1={scaleY(tick)} y2={scaleY(tick)} />
 							<text x={padLeft - 8} y={scaleY(tick)} text-anchor="end" dominant-baseline="middle">
-								{yFormat(tick)}
+								{tickLabel(tick)}
 							</text>
 						{/each}
 						{#each xTicks as tick, i (tick)}
@@ -246,9 +262,16 @@
 						y2={scaleY(baseline)}
 					/>
 				{/if}
-				{#each lines as line, i (line.name)}
-					<polyline class="rk-line rk-s{i}" points={line.points} pathLength="1" data-rk-draw />
-				{/each}
+				{#key timesKey}
+					{#each lines as line, i (line.name)}
+						<polyline
+							class="rk-line rk-s{i}"
+							{@attach (el: SVGPolylineElement) => drawLine(el, line)}
+							pathLength="1"
+							data-rk-draw
+						/>
+					{/each}
+				{/key}
 				{#if hoverX !== null && hoverIndex !== null}
 					<line
 						class="rk-chart-cross"

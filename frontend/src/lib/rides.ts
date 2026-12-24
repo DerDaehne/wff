@@ -3,6 +3,8 @@ import type { ZoneDistribution, ZoneShares } from './zones';
 
 export interface ActivitySummary {
 	id: number;
+	/** The same name as on the ride's own page. */
+	title: string;
 	started_at: string;
 	sport: string;
 	elapsed_seconds: number;

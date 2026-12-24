@@ -91,10 +91,10 @@
 		hint_history: { status: 'warning', word: 'fehlt' }
 	};
 
-	// A sentence needs two columns; figures say themselves how much they need.
-	function spanOf(group: (typeof groups)[number]) {
+	// A tile that answers a question is wide; more figures than fit make it taller, never narrower.
+	function isTall(group: (typeof groups)[number]) {
 		const metrics = metricsOf(group);
-		return metrics.length > 0 ? tileSpan(metrics) : 'wide';
+		return metrics.length > 0 && tileSpan(metrics) === 'tall';
 	}
 
 	let activeGroup: (typeof groups)[number] | null = $state(null);
@@ -117,10 +117,9 @@
 		{#each groups.filter((g) => !own.includes(g.kind)) as group, i (i)}
 			{const status = $derived(statusOf[group.kind])}
 			{const metrics = $derived(metricsOf(group))}
-			{const span = $derived(spanOf(group))}
 			<button
 				type="button"
-				class={['rk-tile', { 'rk-w2': span !== 'one', tall: span === 'tall' }]}
+				class={['rk-tile rk-w2', { tall: isTall(group) }]}
 				data-status={status?.status}
 				style="--rk-i: {i}"
 				onclick={() => (activeGroup = group)}
@@ -202,7 +201,7 @@
 	.figures {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--rk-space-s) var(--rk-space-l);
+		gap: var(--rk-space-s) var(--rk-space-m);
 	}
 
 	/* Two rows only where Rekta fixes a row's height; on a phone the row grows by itself. */

@@ -18,6 +18,9 @@
 		type ScrollState
 	} from '#lib/rekta/rekta.js';
 	import { setToaster } from '#lib/toast.ts';
+	import { carried } from '#lib/carried.svelte.ts';
+	import { compare } from '#lib/compare.svelte.ts';
+	import Loading from '#lib/components/Loading.svelte';
 
 	let { children } = $props();
 
@@ -83,6 +86,7 @@
 	let contentEl: HTMLElement | undefined = $state();
 	onNavigate((nav) => {
 		restoring?.cancel();
+		carried.title = '';
 		const from = nav.from?.url.pathname;
 		const to = nav.to?.url.pathname;
 		if (nav.willUnload || !from || !to || from === to) return;
@@ -99,7 +103,12 @@
 				: order(from) >= 0 && order(to) >= 0 && order(to) < order(from);
 		const active = document.activeElement;
 		const pressed = active instanceof HTMLElement && el.contains(active) ? active : null;
-		return turn.leave(el, { back, pressed }).then(() => () => turn.enter(el, { back }));
+		// The name you pressed travels into the title of the place it opens.
+		const name = pressed?.querySelector('[data-rk-carry]') ?? null;
+		carried.title = name?.textContent.trim() ?? '';
+		return turn
+			.leave(el, { back, pressed, carry: name })
+			.then(() => () => turn.enter(el, { back, carry: name && el.querySelector('.rk-title') }));
 	});
 
 	// Back restores the panorama sections' scroll too (unknown to SvelteKit), once their data has loaded.
@@ -188,7 +197,7 @@
 </script>
 
 {#if authState === 'checking'}
-	<p>Lädt…</p>
+	<Loading shape="tiles" />
 {:else if authState === 'authed'}
 	<main class="rk-place" bind:this={placeEl}>
 		{#if isTop}
@@ -256,6 +265,20 @@
 			</svg>
 			<span>mehr</span>
 		</button>
+		<div class="rk-ab-selection">
+			<span class="rk-ab-count" role="status"></span>
+			{#if compare.ids.length === 2}
+				<a
+					class="rk-ab"
+					href="{resolve('/(app)/rides/vergleich')}?a={compare.ids[0]}&b={compare.ids[1]}"
+				>
+					vergleichen
+				</a>
+			{:else}
+				<span class="rk-meta">Tipp noch eine an.</span>
+			{/if}
+			<button class="rk-ab" type="button" data-rk-clear>fertig</button>
+		</div>
 	</div>
 
 	<Palette entries={paletteEntries} />

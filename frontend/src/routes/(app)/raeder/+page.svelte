@@ -17,6 +17,7 @@
 		type ActivitySummary
 	} from '#lib/rides.ts';
 	import { ApiError } from '#lib/api.ts';
+	import Loading from '#lib/components/Loading.svelte';
 
 	let viewState: 'loading' | 'error' | 'ready' = $state('loading');
 	let errorMessage = $state('');
@@ -114,7 +115,7 @@
 <h1 class="rk-title">Deine Räder</h1>
 
 {#if viewState === 'loading'}
-	<p>Lädt…</p>
+	<Loading shape="rows" />
 {:else if viewState === 'error'}
 	<p role="alert">{errorMessage}</p>
 {:else}
@@ -144,7 +145,7 @@
 				<p class="rk-actions">
 					{#if !bike.active && !bike.retired_at}
 						<button class="rk-btn" disabled={busy} onclick={() => run(() => activateBike(bike.id))}>
-							Als aktiv setzen
+							als aktiv setzen
 						</button>
 					{/if}
 					<button
@@ -160,7 +161,7 @@
 							disabled={busy}
 							onclick={() => run(() => updateBike(bike.id, { retired: false }))}
 						>
-							Reaktivieren
+							reaktivieren
 						</button>
 					{:else}
 						<button
@@ -168,7 +169,7 @@
 							disabled={busy}
 							onclick={() => run(() => updateBike(bike.id, { retired: true }))}
 						>
-							Stilllegen
+							stilllegen
 						</button>
 					{/if}
 				</p>
@@ -188,7 +189,7 @@
 			/>
 		</div>
 		<button class="rk-btn rk-btn--primary" type="submit" disabled={busy || !newName.trim()}>
-			Anlegen
+			anlegen
 		</button>
 	</form>
 
@@ -285,7 +286,7 @@
 					disabled={assignBusy || selectedIds.size === 0 || assignBikeId === ''}
 					onclick={assignSelected}
 				>
-					{selectedIds.size > 0 ? `${selectedIds.size} zuweisen` : 'Zuweisen'}
+					{selectedIds.size > 0 ? `${selectedIds.size} zuweisen` : 'zuweisen'}
 				</button>
 			</div>
 		</section>

@@ -55,14 +55,8 @@ h3 {
 	left: calc(var(--fact-share, 0) * 100%);
 	background: var(--rk-text-primary);
 	box-shadow: 0 0 0 2px var(--rk-bg);
-	transition: left var(--rk-duration-long) var(--rk-ease-in);
-}
-
-/* Slides in from the scale's start; `left`, since a translate's % would resolve against the marker. */
-@starting-style {
-	.fact-scale-marker {
-		left: 0;
-	}
+	/* Only a changed value glides; `left`, since a translate's % would resolve against the marker. */
+	transition: left var(--rk-duration-moderate) var(--rk-ease-base);
 }
 
 .fact-scale-ends {

@@ -40,7 +40,7 @@
 		</div>
 		<p class="rk-actions">
 			<button class="rk-btn rk-btn--primary" type="submit" disabled={status === 'working'}>
-				{status === 'working' ? 'Warte auf Passkey…' : 'Mit Passkey anmelden'}
+				{status === 'working' ? 'warte auf Passkey…' : 'mit Passkey anmelden'}
 			</button>
 		</p>
 	</form>

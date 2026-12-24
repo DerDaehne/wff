@@ -5,6 +5,7 @@
 	import { formatDecimal } from '#lib/rides.ts';
 	import { ApiError } from '#lib/api.ts';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Loading from '#lib/components/Loading.svelte';
 
 	let viewState: 'loading' | 'error' | 'ready' = $state('loading');
 	let errorMessage = $state('');
@@ -31,7 +32,7 @@
 <h1 class="rk-title">Trainingserfolg im Vergleich</h1>
 
 {#if viewState === 'loading'}
-	<p>Lädt…</p>
+	<Loading shape="rows" />
 {:else if viewState === 'error'}
 	<p role="alert">{errorMessage}</p>
 {:else if result && !result.opted_in}

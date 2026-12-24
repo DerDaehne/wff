@@ -7,6 +7,7 @@
 	import { ApiError } from '#lib/api.ts';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import { grid } from '#lib/rekta/rekta.js';
+	import Loading from '#lib/components/Loading.svelte';
 
 	let viewState: 'loading' | 'error' | 'ready' = $state('loading');
 	let errorMessage = $state('');
@@ -55,7 +56,7 @@
 </header>
 
 {#if viewState === 'loading'}
-	<p>Lädt…</p>
+	<Loading shape="tiles" />
 {:else if viewState === 'error'}
 	<p role="alert">{errorMessage}</p>
 {:else if review && review.ride_count === 0}

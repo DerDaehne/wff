@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import {
 		listActivities,
@@ -12,27 +12,59 @@
 	import { getSettings } from '#lib/profile.ts';
 	import { zoneCharacter, zoneCode } from '#lib/zones.ts';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Loading from '#lib/components/Loading.svelte';
+	import { compare } from '#lib/compare.svelte.ts';
+	import { select } from '#lib/rekta/rekta.js';
 
 	let viewState: 'loading' | 'empty' | 'error' | 'ready' = $state('loading');
 	let rides: ActivitySummary[] = $state([]);
 	let errorMessage = $state('');
 	let primaryMetric = $state('distance');
 
-	// A selection mode, not a checkbox on every row: most visits to this list never compare anything.
-	let compareMode = $state(false);
-	let selectedIds: number[] = $state([]);
+	// A mode of its own, as outside it a tap opens the ride.
+	let comparing = $state(false);
+	let compareButton: HTMLButtonElement | undefined = $state();
 
-	function toggleCompareMode() {
-		compareMode = !compareMode;
-		selectedIds = [];
+	async function stopComparing() {
+		comparing = false;
+		compare.ids = [];
+		await tick();
+		compareButton?.focus();
 	}
 
-	function toggleSelected(id: number) {
-		if (selectedIds.includes(id)) {
-			selectedIds = selectedIds.filter((i) => i !== id);
-		} else if (selectedIds.length < 2) {
-			selectedIds = [...selectedIds, id];
-		}
+	onDestroy(() => {
+		compare.ids = [];
+	});
+
+	// Rekta's selection starts with Ctrl+click; here every tap adds or removes, and a third ride replaces the first.
+	function pickTwo(list: HTMLElement) {
+		let picked: HTMLElement[] = [];
+		const selection = select(list, {
+			items: ':scope > li:not(.month)',
+			appbar: document.querySelector<HTMLElement>('.rk-appbar'),
+			onChange: (rows) => {
+				const emptied = picked.length > 0 && rows.length === 0;
+				picked = [
+					...picked.filter((row) => rows.includes(row)),
+					...rows.filter((row) => !picked.includes(row))
+				];
+				compare.ids = picked.map((row) => Number(row.dataset.ride));
+				if (emptied) stopComparing();
+			}
+		});
+		const pick = (e: Event) => {
+			const row = (e.target as Element).closest<HTMLElement>('[data-ride]');
+			if (!row || (e instanceof KeyboardEvent && e.key !== ' ' && e.key !== 'Enter')) return;
+			e.preventDefault();
+			e.stopPropagation();
+			const oldest = picked.length === 2 && !picked.includes(row) ? picked[0] : null;
+			selection.toggle(row);
+			if (oldest) selection.toggle(oldest);
+			row.focus({ preventScroll: true });
+		};
+		list.addEventListener('click', pick, true);
+		list.addEventListener('keydown', pick, true);
+		return selection.destroy;
 	}
 
 	type Figure = { metric: string; value: string; label: string };
@@ -124,28 +156,50 @@
 	}
 </script>
 
+{#snippet face(ride: ActivitySummary)}
+	<span class="when">
+		<b data-rk-carry>{ride.title}</b>
+		<span class="rk-meta">{rideDate(ride.started_at)}</span>
+		{#if ride.indoor}<span class="rk-tag">drinnen</span>{/if}
+		{#if ride.is_shared}<span class="rk-tag">geteilt</span>{/if}
+	</span>
+	<!-- The character in words; the zone strip only shows it, so screen readers skip it. -->
+	{#if ride.zones && ride.zones.zones.some((z) => z.share > 0)}
+		<span class="rk-meta">
+			{zoneCharacter(ride.zones)}{ride.zones.assumed ? ' (geschätzt)' : ''}
+		</span>
+		<span class="rk-shares zones" aria-hidden="true">
+			{#each ride.zones.zones.filter((z) => z.share > 0) as z (z.key)}
+				<span data-rk-code={zoneCode[z.key]} style="--rk-v: {z.share}"></span>
+			{/each}
+		</span>
+	{/if}
+	<span class="figures">
+		{#each figuresFor(ride) as figure (figure.metric)}
+			<span class="figure">
+				<b>{figure.value}</b>
+				<span class="rk-meta">{figure.label}</span>
+			</span>
+		{/each}
+	</span>
+{/snippet}
+
 {#if viewState === 'ready'}
 	<p class="rk-actions tools">
-		<button class="rk-btn" type="button" onclick={toggleCompareMode}>
-			{compareMode ? 'Abbrechen' : 'Fahrten vergleichen'}
+		<button
+			class="rk-btn"
+			type="button"
+			bind:this={compareButton}
+			onclick={() => (comparing ? stopComparing() : (comparing = true))}
+		>
+			{comparing ? 'fertig' : 'vergleichen'}
 		</button>
-		{#if compareMode}
-			{#if selectedIds.length === 2}
-				<a
-					class="rk-btn rk-btn--primary"
-					href="{resolve('/(app)/rides/vergleich')}?a={selectedIds[0]}&b={selectedIds[1]}"
-				>
-					Vergleichen
-				</a>
-			{:else}
-				<span class="rk-hint">Wähle zwei Fahrten aus.</span>
-			{/if}
-		{/if}
+		{#if comparing}<span class="rk-hint" role="status">Tipp zwei Fahrten an.</span>{/if}
 	</p>
 {/if}
 
 {#if viewState === 'loading'}
-	<p>Lädt…</p>
+	<Loading shape="rows" />
 {:else if viewState === 'error'}
 	<p role="alert">{errorMessage}</p>
 {:else if viewState === 'empty'}
@@ -155,59 +209,31 @@
 		actionLabel="Erste Fahrt hochladen"
 	/>
 {:else}
-	{#each monthGroups as group (group.key)}
-		<section class="month">
-			<h2 class="rk-kicker">{group.label}</h2>
-			<!-- The row is the link (it tilts back where pressed); in compare mode a checkbox leads it. -->
-			<ul class="rk-rows">
+	{#key comparing}
+		<ul class="rk-rows" aria-label="Fahrten" {@attach comparing && pickTwo}>
+			{#each monthGroups as group (group.key)}
+				<li class="month" role={comparing ? 'presentation' : undefined}>
+					<h2 class="rk-kicker">{group.label}</h2>
+				</li>
 				{#each group.rides as ride (ride.id)}
-					<li>
-						{#if compareMode}
-							<label class="rk-switch pick">
-								<input
-									type="checkbox"
-									checked={selectedIds.includes(ride.id)}
-									disabled={!selectedIds.includes(ride.id) && selectedIds.length >= 2}
-									onchange={() => toggleSelected(ride.id)}
-								/>
-								<span class="rk-sr">{rideDate(ride.started_at)} auswählen</span>
-							</label>
-						{/if}
-						<a
-							class="ride"
-							href={resolve('/(app)/rides/[id]', { id: String(ride.id) })}
-							data-rk-press
-						>
-							<span class="when">
-								<b>{rideDate(ride.started_at)}</b>
-								{#if ride.indoor}<span class="rk-tag">drinnen</span>{/if}
-								{#if ride.is_shared}<span class="rk-tag">geteilt</span>{/if}
-							</span>
-							<!-- The character in words; the zone strip only shows it, so screen readers skip it. -->
-							{#if ride.zones && ride.zones.zones.some((z) => z.share > 0)}
-								<span class="rk-meta">
-									{zoneCharacter(ride.zones)}{ride.zones.assumed ? ' (geschätzt)' : ''}
-								</span>
-								<span class="rk-shares zones" aria-hidden="true">
-									{#each ride.zones.zones.filter((z) => z.share > 0) as z (z.key)}
-										<span data-rk-code={zoneCode[z.key]} style="--rk-v: {z.share}"></span>
-									{/each}
-								</span>
-							{/if}
-							<span class="figures">
-								{#each figuresFor(ride) as figure (figure.metric)}
-									<span class="figure">
-										<b>{figure.value}</b>
-										<span class="rk-meta">{figure.label}</span>
-									</span>
-								{/each}
-							</span>
-						</a>
-					</li>
+					{#if comparing}
+						<li data-ride={ride.id}><div class="ride">{@render face(ride)}</div></li>
+					{:else}
+						<!-- The row is the link; it tilts back where pressed. -->
+						<li>
+							<a
+								class="ride"
+								href={resolve('/(app)/rides/[id]', { id: String(ride.id) })}
+								data-rk-press
+							>
+								{@render face(ride)}
+							</a>
+						</li>
+					{/if}
 				{/each}
-			</ul>
-		</section>
-	{/each}
+			{/each}
+		</ul>
+	{/key}
 	<p class="rk-facts glossary-hint">
 		Was „Belastung" genau bedeutet, steht im <a href={resolve('/(app)/glossar')}>Glossar</a>.
 	</p>
@@ -218,12 +244,13 @@
 		margin-bottom: var(--rk-space-m);
 	}
 
-	.month + .month {
-		margin-top: var(--rk-space-l);
+	.rk-rows > li.month {
+		min-height: 0;
+		padding: var(--rk-space-l) 0 0;
 	}
 
-	.month .rk-rows {
-		margin-top: var(--rk-space-xs);
+	.rk-rows > li.month:first-child {
+		padding-top: 0;
 	}
 
 	.rk-rows > li {
@@ -231,11 +258,7 @@
 		align-items: center;
 	}
 
-	.pick {
-		flex: none;
-	}
-
-	/* The whole row is the link: date, character and figures stacked, the same for every ride. */
+	/* The whole row is the link: name, character and figures stacked, the same for every ride. */
 	.ride {
 		display: grid;
 		gap: 2px;
@@ -248,8 +271,9 @@
 
 	.when {
 		display: flex;
-		align-items: center;
-		gap: var(--rk-space-s);
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 var(--rk-space-s);
 	}
 
 	.zones {

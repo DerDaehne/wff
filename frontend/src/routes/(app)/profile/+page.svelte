@@ -18,6 +18,7 @@
 	import { createInvite } from '#lib/invites.ts';
 	import { listPasskeys, addPasskey, deletePasskey, type Passkey } from '#lib/passkeys.ts';
 	import { friendlyAuthError } from '#lib/webauthn.ts';
+	import Loading from '#lib/components/Loading.svelte';
 
 	let viewState: 'loading' | 'ready' | 'error' = $state('loading');
 	let errorMessage = $state('');
@@ -108,8 +109,8 @@
 			kicker: 'Passkey löschen',
 			title: `„${name}“ löschen?`,
 			text: 'Mit diesem Passkey kommst du danach nicht mehr in dein Konto.',
-			ok: 'Löschen',
-			cancel: 'Behalten',
+			ok: 'löschen',
+			cancel: 'behalten',
 			safe: 'cancel'
 		});
 		if (ok) await removePasskey(id, keepFocus(button.closest('li') ?? button));
@@ -216,7 +217,7 @@
 		<h1 class="rk-title">Profil</h1>
 	</header>
 	{#if viewState === 'loading'}
-		<p>Lädt…</p>
+		<Loading shape="tiles" />
 	{:else}
 		<p role="alert">{errorMessage}</p>
 	{/if}
@@ -417,7 +418,7 @@
 
 				<p class="rk-actions">
 					<button class="rk-btn rk-btn--primary" type="submit" disabled={saveState === 'saving'}>
-						{saveState === 'saving' ? 'Speichert…' : 'Speichern'}
+						{saveState === 'saving' ? 'speichert…' : 'speichern'}
 					</button>
 				</p>
 				{#if saveState === 'error'}
@@ -437,7 +438,7 @@
 			</p>
 
 			{#if passkeysState === 'loading'}
-				<p class="rk-hint">Lädt…</p>
+				<Loading shape="rows" />
 			{:else if passkeysState === 'error'}
 				<p class="rk-empty" data-status="error" role="alert">
 					Passkeys konnten nicht geladen werden.
@@ -464,7 +465,7 @@
 									disabled={deletingPasskeyID === passkey.id}
 									onclick={(e) => askRemovePasskey(passkey.id, passkey.name, e.currentTarget)}
 								>
-									{deletingPasskeyID === passkey.id ? 'Löscht…' : 'Löschen'}
+									{deletingPasskeyID === passkey.id ? 'löscht…' : 'löschen'}
 								</button>
 							{/if}
 						</li>
@@ -492,7 +493,7 @@
 					</div>
 					<p class="rk-actions">
 						<button class="rk-btn" type="submit" disabled={addPasskeyBusy}>
-							{addPasskeyBusy ? 'Wartet auf Gerät…' : 'Hinzufügen'}
+							{addPasskeyBusy ? 'wartet auf Gerät…' : 'hinzufügen'}
 						</button>
 					</p>
 				</form>
@@ -528,7 +529,7 @@
 				</div>
 				<p class="rk-actions">
 					<button class="rk-btn" type="submit" disabled={inviteBusy}>
-						{inviteBusy ? 'Erstellt…' : 'Einladung erstellen'}
+						{inviteBusy ? 'erstellt…' : 'Einladung erstellen'}
 					</button>
 				</p>
 			</form>
@@ -567,7 +568,7 @@
 			</p>
 			<p class="rk-actions">
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- server download endpoint, not an app route -->
-				<a class="rk-btn" href="/api/me/export">Alle Daten herunterladen</a>
+				<a class="rk-btn" href="/api/me/export">alle Daten herunterladen</a>
 			</p>
 		</section>
 		<span class="rk-panorama-end" aria-hidden="true"></span>

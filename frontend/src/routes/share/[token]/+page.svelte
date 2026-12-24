@@ -4,6 +4,7 @@
 	import { getPublicShare, type PublicRideSummary } from '#lib/share.ts';
 	import { formatDistance, formatDuration } from '#lib/rides.ts';
 	import { ApiError } from '#lib/api.ts';
+	import Loading from '#lib/components/Loading.svelte';
 
 	let viewState: 'loading' | 'error' | 'ready' = $state('loading');
 	let errorMessage = $state('');
@@ -42,7 +43,7 @@
 <!-- For someone without an account: the day as title, its figures as Rekta tiles, no card. -->
 <main class="rk-place share">
 	{#if viewState === 'loading'}
-		<p>Lädt…</p>
+		<Loading shape="tiles" />
 	{:else if viewState === 'error'}
 		<h1 class="rk-title">Nicht gefunden</h1>
 		<p class="rk-empty" data-status="error" role="alert">{errorMessage}</p>

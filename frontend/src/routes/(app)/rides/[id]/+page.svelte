@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { fromAction } from 'svelte/attachments';
 	import { tileSpan } from '#lib/tilefit.ts';
+	import { carried } from '#lib/carried.svelte.ts';
+	import { zoneCharacter, zoneCode } from '#lib/zones.ts';
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -27,7 +29,8 @@
 	import { listBikes, type Bike } from '#lib/bikes.ts';
 	import { ApiError } from '#lib/api.ts';
 	import LineChart from '#lib/components/LineChart.svelte';
-	import StoryCards from '#lib/components/StoryCards.svelte';
+	import StoryCards, { statementLabel } from '#lib/components/StoryCards.svelte';
+	import Loading from '#lib/components/Loading.svelte';
 	import ZoneBars from '#lib/components/ZoneBars.svelte';
 	import { confirm, pivot } from '#lib/rekta/rekta.js';
 	import { toast } from '#lib/toast.ts';
@@ -37,6 +40,9 @@
 	let samples: Sample[] = $state([]);
 	let weather: WeatherSummary | null = $state(null);
 	let story: RideStory | null = $state(null);
+	let storyFailed = $state(false);
+	const openedAs = carried.title;
+	let title = $derived.by(() => story?.title || openedAs || (storyFailed ? 'Deine Fahrt' : ''));
 	// Only some devices record laps; an empty list means no splits, so the panel just doesn't render.
 	let laps: Lap[] = $state([]);
 	let mapContainer: HTMLDivElement = $state()!;
@@ -114,8 +120,8 @@
 			kicker: 'löschen',
 			title: `${label} löschen?`,
 			text: 'Das kann nicht rückgängig gemacht werden.',
-			ok: 'Fahrt löschen',
-			cancel: 'Behalten',
+			ok: 'löschen',
+			cancel: 'behalten',
 			safe: 'cancel'
 		});
 		if (!ok) return;
@@ -186,13 +192,30 @@
 
 	let hasElevation = $derived(hasAnyValue(samples.map((s) => s.altitude_meters)));
 
-	// TSS and IF get their own bands (hard to read cold), matched by label as detail_stats has no key.
-	let detailStats: RideStat[] = $derived.by(() => story?.detail_stats ?? []);
-	let tssStat: RideStat | null = $derived(detailStats.find((s) => s.label === 'Belastung') ?? null);
-	let ifStat: RideStat | null = $derived(
-		detailStats.find((s) => s.label.startsWith('Intensität')) ?? null
+	let ifStat: RideStat | null = $derived.by(
+		() => story?.detail_stats?.find((s) => s.label.startsWith('Intensität')) ?? null
 	);
-	let gridStats: RideStat[] = $derived(detailStats.filter((s) => s !== tssStat && s !== ifStat));
+	// Each figure once: what a tile with a question already shows is left out of the plain ones.
+	let plainStats: RideStat[] = $derived.by(() => {
+		const told = (story?.statements ?? []).flatMap((s) =>
+			(s.metrics ?? []).map((m) => ({ ...m, record: s.kind === 'milestone' }))
+		);
+		return (story?.detail_stats ?? []).filter(
+			(stat) =>
+				!told.some(
+					(m) =>
+						m.value === stat.value &&
+						m.unit === stat.unit &&
+						(m.record || plainLabel(m.label) === plainLabel(stat.label))
+				)
+		);
+	});
+
+	/** "Belastung (TSS)" and "Belastung (geschätzt)" are the same figure. */
+	function plainLabel(label: string): string {
+		return label.replace(/ \(.*\)$/, '');
+	}
+
 	// IF is on a real 0–~1.2 scale (1.0 = at threshold): a genuine position to mark, not a made-up percentage.
 	let ifShare = $derived(
 		ifStat ? Math.max(0, Math.min(1, parseFloat(ifStat.value.replace(',', '.')))) : 0
@@ -362,7 +385,7 @@
 			// Best effort: a ride not yet enriched still shows its map and curves rather than an error.
 			getActivityStory(activityId)
 				.then((s) => (story = s))
-				.catch(() => {});
+				.catch(() => (storyFailed = true));
 			getActivityWeather(activityId)
 				.then((w) => (weather = w))
 				.catch(() => {});
@@ -454,16 +477,26 @@
 	});
 </script>
 
+{#if viewState !== 'error'}
+	<header class="head">
+		<p class="rk-kicker">
+			{#if story}
+				{story.subtitle}{conditions[0] ? ` · ${conditions[0]}` : ''}
+			{:else if !storyFailed}
+				<span class="rk-ghost"></span>
+			{/if}
+		</p>
+		<h1 class="rk-title">
+			{#if title}{title}{:else}<span class="rk-sr">Fahrt</span><span class="rk-ghost"></span>{/if}
+		</h1>
+	</header>
+{/if}
+
 {#if viewState === 'loading'}
-	<p>Lädt…</p>
+	<Loading shape="tiles" />
 {:else if viewState === 'error'}
 	<p role="alert">{errorMessage}</p>
 {:else}
-	<header class="head">
-		<p class="rk-kicker">{story?.subtitle}{conditions[0] ? ` · ${conditions[0]}` : ''}</p>
-		<h1 class="rk-title">{story?.title || 'Deine Fahrt'}</h1>
-	</header>
-
 	<div
 		class="rk-pivot facets"
 		role="tablist"
@@ -505,42 +538,11 @@
 			</div>
 		{/if}
 
-		<section class="rk-tiles figures" aria-label="Kennzahlen">
-			{#if tssStat}
-				<div class="rk-tile rk-w2" style="--rk-i: 0">
-					<span class="rk-stat">
-						<b>
-							{tssStat.value}{#if tssStat.unit}<small>{tssStat.unit}</small>{/if}
-						</b>
-						<span>{tssStat.label}</span>
-					</span>
-				</div>
-			{/if}
-			{#if ifStat}
-				<!-- Intensity as a position, not a bare 1,09 (same idea as Frische). -->
-				<div class="rk-tile rk-w2" style="--rk-i: 1">
-					<span class="rk-stat"><b>{ifStat.value}</b><span>{ifStat.label}</span></span>
-					<span class="fact-scale" style="--fact-share: {ifShare}">
-						<span class="fact-scale-marker"></span>
-					</span>
-					<span class="fact-scale-ends"><span>ruhig</span><span>Vollgas</span></span>
-				</div>
-			{/if}
-			{#each gridStats as stat, i (stat.label)}
-				<div class={['rk-tile', tileSpan([stat]) !== 'one' && 'rk-w2']} style="--rk-i: {i + 2}">
-					<span class="rk-stat">
-						<b>
-							{stat.value}{#if stat.unit}<small>{stat.unit}</small>{/if}
-						</b>
-						<span>{stat.label}</span>
-					</span>
-				</div>
-			{/each}
-		</section>
-
+		{#if !story && !storyFailed}<Loading shape="tiles" />{/if}
 		<StoryCards
 			statements={story?.statements ?? []}
 			label="Einordnung dieser Fahrt"
+			own={['effort', 'zones']}
 			context={{
 				...(showPower || showHeartRate
 					? {
@@ -569,7 +571,58 @@
 						}
 					: {})
 			}}
-		/>
+		>
+			{#snippet tiles({ open, has })}
+				{#if ifStat && has('effort')}
+					<!-- Intensity as a position, not a bare 1,09 (same idea as Frische). -->
+					<button
+						type="button"
+						class="rk-tile rk-w2"
+						style="--rk-i: 0"
+						onclick={() => open('effort')}
+					>
+						<span class="rk-kicker">{statementLabel.effort}</span>
+						<span class="rk-stat"><b>{ifStat.value}</b><span>{ifStat.label}</span></span>
+						<span class="fact-scale" style="--fact-share: {ifShare}">
+							<span class="fact-scale-marker"></span>
+						</span>
+						<span class="fact-scale-ends"><span>ruhig</span><span>Vollgas</span></span>
+					</button>
+				{/if}
+				{#if story?.zones && has('zones')}
+					<button
+						type="button"
+						class="rk-tile rk-w2"
+						style="--rk-i: 1"
+						onclick={() => open('zones')}
+					>
+						<span class="rk-kicker">{statementLabel.zones}</span>
+						<span class="rk-tile-msg">{zoneCharacter(story.zones)}</span>
+						<span class="rk-shares" aria-hidden="true">
+							{#each story.zones.zones.filter((z) => z.share > 0) as z (z.key)}
+								<span data-rk-code={zoneCode[z.key]} style="--rk-v: {z.share}"></span>
+							{/each}
+						</span>
+					</button>
+				{/if}
+			{/snippet}
+		</StoryCards>
+
+		{#if plainStats.length > 0}
+			<h2 class="rk-group figures-title">Zahlen</h2>
+			<section class="rk-tiles" aria-label="Zahlen">
+				{#each plainStats as stat (stat.label)}
+					<div class={['rk-tile', tileSpan([stat]) !== 'one' && 'rk-w2']} style="--rk-i: 3">
+						<span class="rk-stat">
+							<b>
+								{stat.value}{#if stat.unit}<small>{stat.unit}</small>{/if}
+							</b>
+							<span>{stat.label}</span>
+						</span>
+					</div>
+				{/each}
+			</section>
+		{/if}
 
 		<section class="sec">
 			<h2 class="rk-group">Teilen und verwalten</h2>
@@ -592,13 +645,13 @@
 						Link kopieren
 					</button>
 					<button class="rk-btn" type="button" onclick={unshare} disabled={shareBusy}>
-						Teilen beenden
+						teilen beenden
 					</button>
 				</p>
 			{:else}
 				<p class="rk-actions">
 					<button class="rk-btn" type="button" onclick={share} disabled={shareBusy}>
-						Per Link teilen
+						per Link teilen
 					</button>
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- server download endpoint, not an app route -->
 					<a class="rk-btn" href="/api/activities/{page.params.id}/export">Original-Datei laden</a>
@@ -632,7 +685,7 @@
 					onclick={deleteRide}
 					disabled={deleteBusy}
 				>
-					Fahrt löschen
+					löschen
 				</button>
 			</p>
 			{#if deleteError}
@@ -803,8 +856,8 @@
 		margin-bottom: var(--rk-space-m);
 	}
 
-	.figures {
-		margin-bottom: var(--rk-space-s);
+	.figures-title {
+		margin-bottom: var(--rk-space-m);
 	}
 
 	/* Intensity's position on a tile: the track in the tile's text colour, as Rekta draws progress on a tile. */

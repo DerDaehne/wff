@@ -60,8 +60,8 @@
 			kicker: 'Schlüssel löschen',
 			title: `„${token.name}“ löschen?`,
 			text: 'Das Gerät kann dann nicht mehr hochladen.',
-			ok: 'Löschen',
-			cancel: 'Behalten',
+			ok: 'löschen',
+			cancel: 'behalten',
 			safe: 'cancel'
 		});
 		if (!ok) return;
@@ -237,7 +237,7 @@
 						type="button"
 						onclick={(e) => revoke(token, e.currentTarget)}
 					>
-						Löschen
+						löschen
 					</button>
 				</li>
 			{/each}

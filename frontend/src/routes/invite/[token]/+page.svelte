@@ -28,7 +28,7 @@
 		<p>Richte einen Passkey ein, um dein Konto zu aktivieren.</p>
 		<p class="rk-actions">
 			<button class="rk-btn rk-btn--primary" onclick={register} disabled={status === 'working'}>
-				{status === 'working' ? 'Warte auf Passkey…' : 'Passkey einrichten'}
+				{status === 'working' ? 'warte auf Passkey…' : 'Passkey einrichten'}
 			</button>
 		</p>
 		{#if status === 'error'}

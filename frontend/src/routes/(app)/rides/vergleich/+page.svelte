@@ -12,6 +12,7 @@
 		type WeatherSummary
 	} from '#lib/rides.ts';
 	import { ApiError } from '#lib/api.ts';
+	import Loading from '#lib/components/Loading.svelte';
 
 	// Each ride's wind beside it, so a headwind isn't taken for lost fitness; whole rides only (laps lack geo).
 	let viewState: 'loading' | 'error' | 'ready' = $state('loading');
@@ -80,7 +81,7 @@
 <h1 class="rk-title">Fahrten im Vergleich</h1>
 
 {#if viewState === 'loading'}
-	<p>Lädt…</p>
+	<Loading shape="rows" />
 {:else if viewState === 'error'}
 	<p role="alert">{errorMessage}</p>
 {:else if rideA && rideB}

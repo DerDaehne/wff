@@ -6,6 +6,7 @@
 	import {
 		listActivities,
 		formatDecimal,
+		formatDistance,
 		formatDuration,
 		type ActivitySummary,
 		type RideStory
@@ -24,6 +25,7 @@
 	import StoryCards, { statementLabel } from '#lib/components/StoryCards.svelte';
 	import ZoneBars from '#lib/components/ZoneBars.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Loading from '#lib/components/Loading.svelte';
 	import { panorama, pivot } from '#lib/rekta/rekta.js';
 
 	// 'no-training-load': rides exist but none has a TSS (usually no FTP/LTHR yet), unlike 'no-activities'.
@@ -47,7 +49,6 @@
 	}
 	let activeProgressMetric = $derived(progressMetrics.find((m) => m.key === activePill));
 
-	// Lifetime km and streak come later with `progress`; the "–" placeholder avoids a layout jump.
 	let lastRide = $derived(activities[0] ?? null);
 
 	function formatRideDay(a: ActivitySummary): string {
@@ -162,8 +163,18 @@
 
 	// In the order analyze/trainingstatus.go writes them: Fitness, Müdigkeit, Frische.
 	let fitness = $derived(status?.stats[0]);
-	let fatigue = $derived(status?.stats[1]);
 	let freshness = $derived(status?.stats[2]);
+
+	// The first thing to do about it; on a short history there is no advice yet, only why.
+	let advice = $derived(insights[0]?.action || insights[0]?.reason);
+
+	let quietFacts = $derived(progress ? lifetimeFacts(progress) : []);
+	function lifetimeFacts(p: Progress): string[] {
+		const km = Math.round(p.lifetime_distance_meters / 1000).toLocaleString('de-DE');
+		const weeks = p.current_streak_weeks;
+		if (weeks < 1) return [`${km} km insgesamt`];
+		return [`${km} km insgesamt`, `${weeks} ${weeks === 1 ? 'Woche' : 'Wochen'} am Stück gefahren`];
+	}
 
 	// Fitness over the weeks as the tile's sparkline, in Rekta's 200 × 28 sparkline box.
 	let ctlSpark = $derived.by(() => {
@@ -192,7 +203,7 @@
 </script>
 
 {#if viewState === 'loading'}
-	<p>Lädt…</p>
+	<Loading shape="tiles" />
 {:else if viewState === 'error'}
 	<p role="alert">{errorMessage}</p>
 {:else if viewState === 'no-activities'}
@@ -213,10 +224,11 @@
 	<!-- Rekta panorama: sections side by side on a wide screen, each scrolling alone; stacked on a phone. -->
 	<div class="rk-panorama" aria-labelledby="home-title" {@attach fromAction(panorama)}>
 		<section class="rk-sec overview" aria-labelledby="home-title">
-			<!-- The answer first: what the training says is this place's one title; the tiles below are its figures. -->
+			<!-- The state is the largest thing here, then what to do about it, then the tiles that say why. -->
 			<header class="head">
 				<p class="rk-kicker">Dein Trainingsstand</p>
-				<h1 class="rk-title" id="home-title">{status?.title || 'Dein Trainingsstand'}</h1>
+				<h1 class="rk-hero" id="home-title">{status?.title || 'noch offen'}</h1>
+				{#if advice}<p class="advice">{advice}</p>{/if}
 			</header>
 
 			<!-- Fitness and Frische tiles open "Ob du besser wirst" and "Wie es dir gerade geht": no number twice. -->
@@ -242,44 +254,6 @@
 				}}
 			>
 				{#snippet tiles({ open, has })}
-					{#if fitness}
-						{#snippet trendBody()}
-							<span class="rk-kicker">{statementLabel.trend}</span>
-							<span class="rk-stat"><b>{fitness.value}</b><span>{fitness.label}</span></span>
-							{#if ctlSpark}
-								<svg class="rk-spark" viewBox="0 0 200 28" aria-hidden="true">
-									<polyline pathLength="1" points={ctlSpark} />
-								</svg>
-							{/if}
-						{/snippet}
-						{#if has('trend')}
-							<button
-								type="button"
-								class="rk-tile rk-w2"
-								style="--rk-i: 0"
-								onclick={() => open('trend')}
-							>
-								{@render trendBody()}
-							</button>
-						{:else}
-							<div class="rk-tile rk-w2" style="--rk-i: 0">{@render trendBody()}</div>
-						{/if}
-					{/if}
-					{#if fatigue}
-						<div class="rk-tile" style="--rk-i: 1">
-							<span class="rk-stat"><b>{fatigue.value}</b><span>{fatigue.label}</span></span>
-						</div>
-					{/if}
-					<div class="rk-tile" style="--rk-i: 2">
-						<span class="rk-stat">
-							<b>
-								{progress ? Math.round(progress.lifetime_distance_meters / 1000) : '–'}<small>
-									km
-								</small>
-							</b>
-							<span>insgesamt gefahren</span>
-						</span>
-					</div>
 					{#if freshness}
 						<!-- Frische as a position, not just a signed number: the one figure a hobbyist can't read cold. -->
 						{#snippet formBody()}
@@ -294,62 +268,73 @@
 							<button
 								type="button"
 								class="rk-tile rk-w2"
-								style="--rk-i: 3"
+								style="--rk-i: 0"
 								onclick={() => open('form')}
 							>
 								{@render formBody()}
 							</button>
 						{:else}
-							<div class="rk-tile rk-w2" style="--rk-i: 3">{@render formBody()}</div>
+							<div class="rk-tile rk-w2" style="--rk-i: 0">{@render formBody()}</div>
 						{/if}
 					{/if}
+					{#if fitness}
+						{#snippet trendBody()}
+							<span class="rk-kicker">{statementLabel.trend}</span>
+							<span class="rk-stat"><b>{fitness.value}</b><span>{fitness.label}</span></span>
+							{#if ctlSpark}
+								<svg class="rk-spark" viewBox="0 0 200 28" aria-hidden="true">
+									<polyline pathLength="1" points={ctlSpark} />
+								</svg>
+							{/if}
+						{/snippet}
+						{#if has('trend')}
+							<button
+								type="button"
+								class="rk-tile rk-w2 fitness"
+								style="--rk-i: 1"
+								onclick={() => open('trend')}
+							>
+								{@render trendBody()}
+							</button>
+						{:else}
+							<div class="rk-tile rk-w2 fitness" style="--rk-i: 1">{@render trendBody()}</div>
+						{/if}
+					{/if}
+					{#if lastRide}
+						<a
+							class="rk-tile rk-w2"
+							style="--rk-i: 2"
+							href={resolve('/(app)/rides/[id]', { id: String(lastRide.id) })}
+						>
+							<span class="rk-kicker">letzte Fahrt</span>
+							<span class="ride-name" data-rk-carry>{lastRide.title}</span>
+							<!-- A ride on a trainer went no km: its time instead. -->
+							<span>
+								{formatRideDay(lastRide)} · {lastRide.distance_meters != null
+									? formatDistance(lastRide.distance_meters)
+									: formatDuration(lastRide.moving_seconds)}
+							</span>
+						</a>
+					{/if}
 					{#if status?.gauge}
-						<div class="rk-tile rk-w2" style="--rk-i: 4">
-							<span class="rk-stat"><b>{gaugeCategory}</b><span>Trainingsniveau</span></span>
+						<div class="rk-tile rk-w2" style="--rk-i: 3">
+							<span class="rk-kicker">Trainingsniveau</span>
+							<span class="rk-tile-msg level">{gaugeCategory}</span>
 							<progress
 								class="rk-progress"
 								max="100"
 								value={status.gauge.percent}
 								aria-label="Trainingsniveau"
 							></progress>
-							{#if status.gauge.caption}<span class="rk-tile-msg">{status.gauge.caption}</span>{/if}
+							{#if status.gauge.caption}<span>{status.gauge.caption}</span>{/if}
 						</div>
 					{/if}
-					<div class="rk-tile" style="--rk-i: 5">
-						<span class="rk-stat">
-							<b>{progress ? progress.current_streak_weeks : '–'}<small>Wochen</small></b>
-							<span>am Stück gefahren</span>
-						</span>
-					</div>
-					{#if lastRide}
-						<a
-							class="rk-tile rk-w2"
-							style="--rk-i: 6"
-							href={resolve('/(app)/rides/[id]', { id: String(lastRide.id) })}
-						>
-							<span class="rk-kicker">letzte Fahrt</span>
-							<span class="rk-stat">
-								{#if lastRide.distance_meters != null}
-									<b>{formatDecimal(lastRide.distance_meters / 1000, 1)}<small>km</small></b>
-								{:else}
-									<!-- A ride on a trainer went no km: its time instead. -->
-									{const [value, unit] = $derived(
-										formatDuration(lastRide.moving_seconds).split(' ')
-									)}
-									<b>{value}<small>{unit}</small></b>
-								{/if}
-								<span>{formatRideDay(lastRide)}</span>
-							</span>
-						</a>
-					{/if}
-					<a class="rk-tile" style="--rk-i: 7" href={resolve('/(app)/rueckblick')}>
-						<span class="rk-kicker">dein Jahr</span>
-						<span class="rk-stat">
-							<b>{new Date().getFullYear()}</b><span>Jahresrückblick</span>
-						</span>
-					</a>
 				{/snippet}
 			</StoryCards>
+			<p class="rk-facts">
+				{quietFacts.join(' · ')}{quietFacts.length > 0 ? ' · ' : ''}
+				<a href={resolve('/(app)/rueckblick')}>dein Jahr {new Date().getFullYear()}</a>
+			</p>
 		</section>
 
 		<section class="rk-sec">
@@ -557,8 +542,25 @@
 		margin-bottom: var(--rk-space-l);
 	}
 
-	.head .rk-title {
-		margin-top: var(--rk-space-xs);
+	.advice {
+		max-width: 48ch;
+		margin-top: var(--rk-space-s);
+	}
+
+	.ride-name {
+		font-size: var(--rk-font-size-sub);
+		font-weight: var(--rk-font-weight-semibold);
+	}
+
+	/* Beside Frische where the overview is three tiles wide; on a phone a full row like the others. */
+	@media (min-width: 760px) and (min-height: 481px) {
+		.fitness {
+			grid-column: span 1;
+		}
+	}
+
+	.level {
+		font-weight: var(--rk-font-weight-semibold);
 	}
 
 	/* Frische's position on a tile: the track in the tile's text colour, as Rekta draws progress on a tile. */
