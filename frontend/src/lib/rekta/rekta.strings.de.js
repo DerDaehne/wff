@@ -1,9 +1,9 @@
 /*! Rekta Design, vendored by WFF. Do not edit: run frontend/scripts/sync-rekta.mjs.
  * Source: https://github.com/DerDaehne/rekta-design
- * Commit: 40ccca119f58944f428042578fee19bfabfe60ae
- * Tag: v0.7.0
+ * Commit: 8de519b95aceb52e2bbbb0555fe53a77d82a09ca
+ * Tag: v0.8.0
  * Generator: scripts/build.mjs -> dist/rekta.strings.de.js
- * SHA-256 of everything below this header: 86f0dd314248a57b8e39f360c7a47a3f5f8bce01091627e7b2c942dba5ea64f2
+ * SHA-256 of everything below this header: 457aadfaa76c38e2d70866a7b4f28e194a88444a93c4358424fd9a0d3ac7719c
  * License: MIT (code, tokens, CSS, JS), see LICENSE and NOTICE in the source repository;
  * some token values derive from the Porsche Design System (Apache-2.0, values only).
  * Figtree: SIL Open Font License 1.1, see fonts/OFL.txt.
@@ -58,7 +58,19 @@ export const de = {
   keyMeta: (os) => (os === 'windows' ? 'Win' : 'Super'),
   cannotAct: (label, reason) => `${label} (${reason})`,
   back: 'zurück',
+  copy: 'kopieren',
   copied: 'kopiert',
   notCopied: 'nicht kopiert',
   copyHint: (keys) => `${keys} kopiert`,
+  you: 'du',
+  send: 'senden',
+  stop: 'anhalten',
+  writing: 'schreibt …',
+  isWriting: (name) => `${name} schreibt`,
+  stopped: 'angehalten · der Rest fehlt',
+  newBelow: 'neues · zeigen',
+  stepOf: (at, of) => `schritt ${at} von ${of}`,
+  stepNext: (word) => `danach: ${word}`,
+  stepLast: 'der letzte Schritt',
+  stepDone: 'erledigt',
 };
