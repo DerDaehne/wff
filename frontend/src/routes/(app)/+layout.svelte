@@ -81,22 +81,26 @@
 		else if (parent) goto(parent.href);
 	}
 
-	// Rekta's turnstile; between two top places only the content turns, as the pivot turns the place, not itself.
+	// A change of place glides sideways; between two top places only the content moves, the pivot stays.
 	let placeEl: HTMLElement | undefined = $state();
 	let contentEl: HTMLElement | undefined = $state();
+	// SvelteKit still shows a place you have already left again, so the next change waits until that one is through.
+	let through: Promise<unknown> = Promise.resolve();
 	onNavigate((nav) => {
+		const before = through;
+		through = nav.complete.catch(() => {});
 		restoring?.cancel();
 		carried.title = '';
 		const from = nav.from?.url.pathname;
 		const to = nav.to?.url.pathname;
-		if (nav.willUnload || !from || !to || from === to) return;
+		if (nav.willUnload || !from || !to || from === to) return before.then(() => {});
 		const order = (path: string) => places.findIndex((p) => p.href === path);
 		const stripStays =
 			order(from) >= 0 &&
 			order(to) >= 0 &&
 			!document.documentElement.hasAttribute('data-rk-places');
 		const el = stripStays ? contentEl : placeEl;
-		if (!el) return;
+		if (!el) return before.then(() => {});
 		const back =
 			nav.type === 'popstate'
 				? (nav.delta ?? 0) < 0
@@ -108,9 +112,10 @@
 		// The name you pressed travels into the title of the place it opens.
 		const name = pressed?.querySelector('[data-rk-carry]') ?? null;
 		carried.title = name?.textContent.trim() ?? '';
-		return turn
-			.leave(el, { back, pressed, carry: name })
-			.then(() => () => turn.enter(el, { back, carry: name && el.querySelector('.rk-title') }));
+		const left = turn.leave(el, { back, pressed, carry: name });
+		return Promise.all([left, before]).then(
+			() => () => turn.enter(el, { back, carry: name && el.querySelector('.rk-title') })
+		);
 	});
 
 	// Back restores the panorama sections' scroll too (unknown to SvelteKit), once their data has loaded.
